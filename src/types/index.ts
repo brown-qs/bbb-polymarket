@@ -1,0 +1,90 @@
+import { ethers } from 'ethers';
+
+// Configuration interface
+export interface Config {
+  readonly POLYGON_WS_URL: string;
+  readonly POLYGON_RPC_URL: string;
+  readonly TELEGRAM_BOT_TOKEN?: string;
+  readonly TELEGRAM_CHAT_ID?: string;
+  readonly POLYMARKET_API_URL: string;
+  readonly EXCHANGE_CONTRACT: string;
+  readonly CTF_EXCHANGE_CONTRACT: string;
+  readonly MIN_TRADE_AMOUNT_USDC: number;
+  readonly MAX_MARKET_PARTICIPATIONS: number;
+}
+
+// OrdersMatched event interface (from actual ABI)
+export interface OrdersMatchedEvent {
+  readonly takerOrderHash: string;
+  readonly takerOrderMaker: string;
+  readonly makerAssetId: bigint;
+  readonly takerAssetId: bigint;
+  readonly makerAmountFilled: bigint;
+  readonly takerAmountFilled: bigint;
+}
+
+// Polymarket API response interface
+export interface PolymarketApiResponse {
+  readonly traded: number;
+}
+
+// Telegram notification data
+export interface TelegramNotificationData {
+  readonly traderAddress: string;
+  readonly usdcAmount: number;
+  readonly marketCount: number;
+  readonly exchangeType: string;
+  readonly traderRole: string;
+}
+
+// Trade analysis result
+export interface TradeAnalysis {
+  readonly usdcAmount: number;
+  readonly isLargeTrade: boolean;
+  readonly traders: {
+    readonly leftMaker: string;
+    readonly rightMaker: string;
+  };
+}
+
+// Exchange types
+export type ExchangeType = 'Main Exchange' | 'CTF Exchange';
+export type TraderRole = 'Taker';
+
+// Error types
+export class PolymarketListenerError extends Error {
+  constructor(message: string, public readonly code?: string) {
+    super(message);
+    this.name = 'PolymarketListenerError';
+  }
+}
+
+export class WebSocketConnectionError extends PolymarketListenerError {
+  constructor(message: string, public readonly reconnectAttempts: number) {
+    super(message, 'WEBSOCKET_CONNECTION_ERROR');
+    this.name = 'WebSocketConnectionError';
+  }
+}
+
+export class ApiError extends PolymarketListenerError {
+  constructor(message: string, public readonly statusCode?: number) {
+    super(message, 'API_ERROR');
+    this.name = 'ApiError';
+  }
+}
+
+// Contract ABI type
+export const ORDERS_MATCHED_ABI = require('../abi/exchange.json');
+
+// Constants
+export const USDC_ADDRESS = '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174' as const;
+export const USDC_DECIMALS = 6 as const;
+export const DEFAULT_CONFIG: Partial<Config> = {
+  POLYGON_WS_URL: 'wss://polygon-rpc.com',
+  POLYGON_RPC_URL: 'https://polygon-rpc.com',
+  POLYMARKET_API_URL: 'https://data-api.polymarket.com',
+  EXCHANGE_CONTRACT: '0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E',
+  CTF_EXCHANGE_CONTRACT: '0xc5d563a36ae78145c45a50134d48a1215220f80a',
+  MIN_TRADE_AMOUNT_USDC: 3500,
+  MAX_MARKET_PARTICIPATIONS: 10,
+} as const;

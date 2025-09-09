@@ -1,0 +1,30 @@
+{
+  "name": "polymarket-listener",
+  "version": "1.0.0",
+  "description": "Polymarket event listener for large trades from Freshie traders",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "npx ts-node src/index.ts",
+    "dev": "tsc --watch & nodemon dist/index.js",
+    "setup": "tsc && node dist/setup.js",
+    "test-api": "tsc && node dist/test-api.js",
+    "test-websocket": "tsc && node dist/test-websocket.js",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "ethers": "^6.8.1",
+    "axios": "^1.6.2",
+    "dotenv": "^16.3.1",
+    "node-telegram-bot-api": "^0.64.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/node-telegram-bot-api": "^0.64.0",
+    "typescript": "^5.3.0",
+    "nodemon": "^3.0.2"
+  },
+  "keywords": ["polymarket", "blockchain", "listener", "trading", "typescript"],
+  "author": "",
+  "license": "MIT"
+}
