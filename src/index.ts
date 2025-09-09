@@ -1,7 +1,7 @@
-import { ethers } from 'ethers';
-import axios, { AxiosResponse } from 'axios';
-import TelegramBot from 'node-telegram-bot-api';
-import dotenv from 'dotenv';
+import { ethers } from "ethers";
+import axios, { AxiosResponse } from "axios";
+import TelegramBot from "node-telegram-bot-api";
+import dotenv from "dotenv";
 import {
   Config,
   OrdersMatchedEvent,
@@ -16,8 +16,9 @@ import {
   ORDERS_MATCHED_ABI,
   USDC_ADDRESS,
   USDC_DECIMALS,
-  DEFAULT_CONFIG
-} from './types';
+  DEFAULT_CONFIG,
+  MarketInfo,
+} from "./types";
 
 // Load environment variables
 dotenv.config();
@@ -36,10 +37,10 @@ const CONFIG: Config = {
 };
 
 class PolymarketListener {
-  private  wsProvider: ethers.WebSocketProvider;
+  private wsProvider: ethers.WebSocketProvider;
   private readonly httpProvider: ethers.JsonRpcProvider;
   private readonly telegramBot: TelegramBot | null;
-  private  processedTrades: Set<string>;
+  private processedTrades: Set<string>;
   private reconnectAttempts: number;
   private readonly maxReconnectAttempts: number = 10;
 
@@ -54,10 +55,10 @@ class PolymarketListener {
   }
 
   async start(): Promise<void> {
-    console.log('🚀 Starting Polymarket Freshie Listener...');
+    console.log("🚀 Starting Polymarket Freshie Listener...");
     console.log(`📊 Monitoring trades >= $${CONFIG.MIN_TRADE_AMOUNT_USDC} USDC`);
     console.log(`👶 Looking for traders with < ${CONFIG.MAX_MARKET_PARTICIPATIONS} market participations`);
-    console.log(`📱 Telegram notifications: ${this.telegramBot ? 'Enabled' : 'Disabled'}`);
+    console.log(`📱 Telegram notifications: ${this.telegramBot ? "Enabled" : "Disabled"}`);
     console.log(`🔌 WebSocket URL: ${CONFIG.POLYGON_WS_URL}`);
 
     // Set up WebSocket connection handling
@@ -77,13 +78,13 @@ class PolymarketListener {
       this.handleReconnect();
       return;
     }
-  
+
     // Fires when connected or reconnected to a network
     this.wsProvider.on("network", (network) => {
       console.log(`📡 Connected to network: ${network.name} (chainId=${network.chainId})`);
       this.reconnectAttempts = 0;
     });
-  
+
     // Fires on provider-level errors
     this.wsProvider.on("error", (err) => {
       console.error("⚠️ Provider error:", err);
@@ -93,10 +94,7 @@ class PolymarketListener {
 
   private async handleReconnect(): Promise<void> {
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      throw new WebSocketConnectionError(
-        'Max reconnection attempts reached',
-        this.reconnectAttempts
-      );
+      throw new WebSocketConnectionError("Max reconnection attempts reached", this.reconnectAttempts);
     }
 
     this.reconnectAttempts++;
@@ -111,7 +109,7 @@ class PolymarketListener {
         this.setupWebSocketHandlers();
         await this.setupEventListeners();
       } catch (error) {
-        console.error('❌ Reconnection failed:', error);
+        console.error("❌ Reconnection failed:", error);
         this.handleReconnect();
       }
     }, delay);
@@ -120,49 +118,55 @@ class PolymarketListener {
   private async setupEventListeners(): Promise<void> {
     try {
       // Main exchange contract
-      const exchangeContract = new ethers.Contract(
-        CONFIG.EXCHANGE_CONTRACT,
-        ORDERS_MATCHED_ABI,
-        this.wsProvider
-      );
+      const exchangeContract = new ethers.Contract(CONFIG.EXCHANGE_CONTRACT, ORDERS_MATCHED_ABI, this.wsProvider);
 
       // CTF exchange contract
-      const ctfExchangeContract = new ethers.Contract(
-        CONFIG.CTF_EXCHANGE_CONTRACT,
-        ORDERS_MATCHED_ABI,
-        this.wsProvider
-      );
+      const ctfExchangeContract = new ethers.Contract(CONFIG.CTF_EXCHANGE_CONTRACT, ORDERS_MATCHED_ABI, this.wsProvider);
 
       console.log(`📡 Listening to OrdersMatched events on:`);
       console.log(`   Main Exchange: ${CONFIG.EXCHANGE_CONTRACT}`);
       console.log(`   CTF Exchange: ${CONFIG.CTF_EXCHANGE_CONTRACT}`);
 
       // Set up event listeners with proper typing
-      exchangeContract.on('OrdersMatched', (
-        takerOrderHash: string,
-        takerOrderMaker: string,
-        makerAssetId: bigint,
-        takerAssetId: bigint,
-        makerAmountFilled: bigint,
-        takerAmountFilled: bigint
-      ) => {
-        this.handleOrdersMatched('Main Exchange', takerOrderHash, takerOrderMaker, makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
-      });
+      exchangeContract.on(
+        "OrdersMatched",
+        (
+          takerOrderHash: string,
+          takerOrderMaker: string,
+          makerAssetId: bigint,
+          takerAssetId: bigint,
+          makerAmountFilled: bigint,
+          takerAmountFilled: bigint
+        ) => {
+          this.handleOrdersMatched(
+            "Main Exchange",
+            takerOrderHash,
+            takerOrderMaker,
+            makerAssetId,
+            takerAssetId,
+            makerAmountFilled,
+            takerAmountFilled
+          );
+        }
+      );
 
-      ctfExchangeContract.on('OrdersMatched', (
-        takerOrderHash: string,
-        takerOrderMaker: string,
-        makerAssetId: bigint,
-        takerAssetId: bigint,
-        makerAmountFilled: bigint,
-        takerAmountFilled: bigint
-      ) => {
-        this.handleOrdersMatched('CTF Exchange', takerOrderHash, takerOrderMaker, makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
-      });
+      ctfExchangeContract.on(
+        "OrdersMatched",
+        (
+          takerOrderHash: string,
+          takerOrderMaker: string,
+          makerAssetId: bigint,
+          takerAssetId: bigint,
+          makerAmountFilled: bigint,
+          takerAmountFilled: bigint
+        ) => {
+          this.handleOrdersMatched("CTF Exchange", takerOrderHash, takerOrderMaker, makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
+        }
+      );
 
-      console.log('✅ Event listeners set up successfully!');
+      console.log("✅ Event listeners set up successfully!");
     } catch (error) {
-      console.error('❌ Error setting up event listeners:', error);
+      console.error("❌ Error setting up event listeners:", error);
       this.handleReconnect();
     }
   }
@@ -191,63 +195,55 @@ class PolymarketListener {
       console.log(`   Taker Asset ID: ${takerAssetId.toString()}`);
 
       // Analyze the trade
-      const tradeAnalysis = this.analyzeTrade(
-        makerAssetId,
-        takerAssetId,
-        makerAmountFilled,
-        takerAmountFilled
-      );
+      const tradeAnalysis = this.analyzeTrade(makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
 
       if (tradeAnalysis.isLargeTrade) {
         console.log(`💰 Large trade detected: $${tradeAnalysis.usdcAmount} USDC`);
 
         // Check the taker for "Freshie" status
-        await this.checkAndNotifyFreshie(takerOrderMaker, tradeAnalysis.usdcAmount, exchangeType, 'Taker');
+        await this.checkAndNotifyFreshie(takerOrderMaker, tradeAnalysis, exchangeType, "Taker");
       } else {
         console.log(`💸 Trade amount: $${tradeAnalysis.usdcAmount} USDC (below threshold)`);
       }
-
     } catch (error) {
-      console.error('❌ Error handling OrdersMatched event:', error);
+      console.error("❌ Error handling OrdersMatched event:", error);
     }
   }
 
-  private analyzeTrade(
-    makerAssetId: bigint,
-    takerAssetId: bigint,
-    makerAmountFilled: bigint,
-    takerAmountFilled: bigint
-  ): TradeAnalysis {
-    const usdcAmount = this.getUSDCAmount(
-      makerAssetId,
-      takerAssetId,
-      makerAmountFilled,
-      takerAmountFilled
-    );
+  private analyzeTrade(makerAssetId: bigint, takerAssetId: bigint, makerAmountFilled: bigint, takerAmountFilled: bigint): TradeAnalysis {
+    const usdcAmount = this.getUSDCAmount(makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
+
+    // Determine which asset is the token (not USDC)
+    const tokenAssetId = makerAssetId.toString() === "0" ? takerAssetId : makerAssetId;
+    const tokenAmount =
+      makerAssetId.toString() === "0"
+        ? parseFloat(ethers.formatUnits(takerAmountFilled, 18)) // Assuming 18 decimals for tokens
+        : parseFloat(ethers.formatUnits(makerAmountFilled, 18));
+
+    // Determine if this is a buy (buying tokens with USDC) or sell (selling tokens for USDC)
+    const isBuy = makerAssetId.toString() === "0"; // If maker is selling USDC, taker is buying tokens
 
     return {
       usdcAmount,
       isLargeTrade: usdcAmount >= CONFIG.MIN_TRADE_AMOUNT_USDC,
       traders: {
-        leftMaker: '', // Will be filled by caller
-        rightMaker: '' // Will be filled by caller
-      }
+        leftMaker: "", // Will be filled by caller
+        rightMaker: "", // Will be filled by caller
+      },
+      tokenAmount,
+      assetId: tokenAssetId.toString(),
+      isBuy,
     };
   }
 
-  private getUSDCAmount(
-    makerAssetId: bigint,
-    takerAssetId: bigint,
-    makerAmountFilled: bigint,
-    takerAmountFilled: bigint
-  ): number {
+  private getUSDCAmount(makerAssetId: bigint, takerAssetId: bigint, makerAmountFilled: bigint, takerAmountFilled: bigint): number {
     // Check if maker is selling USDC (assetId = 0)
-    if (makerAssetId.toString() === '0') {
+    if (makerAssetId.toString() === "0") {
       return parseFloat(ethers.formatUnits(makerAmountFilled, USDC_DECIMALS));
     }
 
     // Check if taker is buying USDC (assetId = 0)
-    if (takerAssetId.toString() === '0') {
+    if (takerAssetId.toString() === "0") {
       return parseFloat(ethers.formatUnits(takerAmountFilled, USDC_DECIMALS));
     }
 
@@ -256,7 +252,7 @@ class PolymarketListener {
 
   private async checkAndNotifyFreshie(
     traderAddress: string,
-    usdcAmount: number,
+    tradeAnalysis: TradeAnalysis,
     exchangeType: ExchangeType,
     traderRole: TraderRole
   ): Promise<void> {
@@ -268,12 +264,25 @@ class PolymarketListener {
       if (marketCount < CONFIG.MAX_MARKET_PARTICIPATIONS) {
         console.log(`👶 FRESHIE DETECTED! ${traderAddress} has only ${marketCount} market participations`);
 
+        // Get market information
+        const marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
+        if (!marketInfo) return;
+
+        // Calculate odds: (USDT amount / Token amount) * 100
+        const odds = Math.round((tradeAnalysis.usdcAmount / tradeAnalysis.tokenAmount) * 100);
+
         const notificationData: TelegramNotificationData = {
           traderAddress,
-          usdcAmount,
+          usdcAmount: tradeAnalysis.usdcAmount,
           marketCount,
           exchangeType,
-          traderRole
+          traderRole,
+          marketName: marketInfo.question,
+          marketUrl: marketInfo.url,
+          odds,
+          tradeSize: tradeAnalysis.tokenAmount,
+          isBuy: tradeAnalysis.isBuy,
+          assetId: tradeAnalysis.assetId,
         };
 
         await this.sendTelegramNotification(notificationData);
@@ -287,53 +296,75 @@ class PolymarketListener {
 
   private async getTraderMarketCount(traderAddress: string): Promise<number> {
     try {
-      const response: AxiosResponse<PolymarketApiResponse> = await axios.get(
-        `${CONFIG.POLYMARKET_API_URL}/traded`,
-        {
-          params: { user: traderAddress },
-          timeout: 10000
-        }
-      );
+      const response: AxiosResponse<PolymarketApiResponse> = await axios.get(`${CONFIG.POLYMARKET_API_URL}/traded`, {
+        params: { user: traderAddress },
+        timeout: 10000,
+      });
 
       return response.data.traded || 0;
     } catch (error) {
       if (axios.isAxiosError(error)) {
-        throw new ApiError(
-          `Failed to fetch market count for ${traderAddress}: ${error.message}`,
-          error.response?.status
-        );
+        throw new ApiError(`Failed to fetch market count for ${traderAddress}: ${error.message}`, error.response?.status);
       }
       throw new ApiError(`Unexpected error fetching market count for ${traderAddress}`);
     }
   }
 
+  private async getMarketInfo(assetId: string): Promise<MarketInfo | null> {
+    try {
+      // Try to get market info from Polymarket API
+      const response = await axios.get(`${CONFIG.POLYMARKET_API_URL}/markets`, {
+        params: {
+          clob_token_ids: [assetId],
+        },
+        timeout: 10000,
+      });
+
+      if (response.data && response.data.length > 0) {
+        const market = response.data[0];
+        return {
+          id: market.id,
+          question: market.question,
+          url: market.url || `https://polymarket.com/event/${market.slug}`,
+        };
+      } else return null;
+    } catch (error: any) {
+      console.warn(`⚠️ Could not fetch market info for asset ${assetId}:`, error?.message || error);
+      return null;
+    }
+  }
+
   private async sendTelegramNotification(data: TelegramNotificationData): Promise<void> {
     if (!this.telegramBot || !CONFIG.TELEGRAM_CHAT_ID) {
-      console.log('📱 Telegram not configured, skipping notification');
+      console.log("📱 Telegram not configured, skipping notification");
       return;
     }
 
     try {
-      const message = `🚨 **FRESHIE ALERT!** 🚨
+      // Format the message based on buy/sell
+      const emoji = data.isBuy ? "🟢" : "🔴";
+      const action = data.isBuy ? "Buy" : "Sell";
 
-👶 **New Trader Detected**
-📍 Address: \`${data.traderAddress}\`
-📊 Markets Participated: **${data.marketCount}**
-💰 Trade Amount: **$${data.usdcAmount.toLocaleString()} USDC**
-🏪 Exchange: ${data.exchangeType}
-👤 Role: ${data.traderRole}
+      let message: string;
 
-🔗 [View on PolygonScan](https://polygonscan.com/address/${data.traderAddress})
-⏰ ${new Date().toLocaleString()}`;
+      if (data.isBuy) {
+        // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
+        message = `${emoji} [${data.marketName}](${data.marketUrl})
+${data.odds}% | ${data.tradeSize.toFixed(2)} tokens`;
+      } else {
+        // Sell format: 🔴 Market Name Odds at time of ping | Sell size
+        message = `${emoji} ${data.marketName}
+${data.odds}% | ${data.tradeSize.toFixed(2)} tokens`;
+      }
 
       await this.telegramBot.sendMessage(CONFIG.TELEGRAM_CHAT_ID, message, {
-        parse_mode: 'Markdown',
-        disable_web_page_preview: true
+        parse_mode: "Markdown",
+        disable_web_page_preview: true,
       });
 
-      console.log('📱 Telegram notification sent successfully!');
+      console.log(`📱 Telegram ${action} notification sent successfully!`);
     } catch (error) {
-      console.error('❌ Error sending Telegram notification:', error);
+      console.error("❌ Error sending Telegram notification:", error);
     }
   }
 }
@@ -341,17 +372,17 @@ class PolymarketListener {
 // Start the listener
 const listener = new PolymarketListener();
 listener.start().catch((error) => {
-  console.error('❌ Fatal error:', error);
+  console.error("❌ Fatal error:", error);
   process.exit(1);
 });
 
 // Graceful shutdown
-process.on('SIGINT', () => {
-  console.log('\n👋 Shutting down Polymarket Freshie Listener...');
+process.on("SIGINT", () => {
+  console.log("\n👋 Shutting down Polymarket Freshie Listener...");
   process.exit(0);
 });
 
-process.on('SIGTERM', () => {
-  console.log('\n👋 Shutting down Polymarket Freshie Listener...');
+process.on("SIGTERM", () => {
+  console.log("\n👋 Shutting down Polymarket Freshie Listener...");
   process.exit(0);
 });
