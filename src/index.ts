@@ -314,29 +314,21 @@ class PolymarketListener {
   private async getMarketInfo(assetId: string): Promise<MarketInfo | null> {
     try {
       // Try to get market info from Polymarket API
-      const marketResponse = await axios.get(`https://clob.polymarket.com/book`, {
+      const response = await axios.get(`${CONFIG.POLYMARKET_GAMMA_API_URL}/markets`, {
         params: {
-          token_id: assetId,
-        },
-        timeout: 10000,
-      });
-
-      const conditionId = marketResponse.data.market;
-
-      const response = await axios.get(`${CONFIG.POLYMARKET_DATA_API_URL}/trades`, {
-        params: {
-          limit: 1,
-          market: [conditionId],
+          clob_token_ids: assetId,
         },
         timeout: 10000,
       });
 
       if (response.data && response.data.length > 0) {
-        const trade = response.data[0];
+        const market = response.data[0];
+        const event = market.events[0];
+        if (!event) return null;
         return {
-          id: trade.conditionId,
-          question: trade.title,
-          url: `https://polymarket.com/event/${trade.eventSlug}/${trade.slug}`,
+          id: market.id,
+          question: event.title,
+          url: `https://polymarket.com/event/${event.slug}`,
         };
       } else return null;
     } catch (error: any) {
