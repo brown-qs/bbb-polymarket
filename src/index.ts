@@ -327,7 +327,7 @@ class PolymarketListener {
         if (!event) return null;
         return {
           id: market.id,
-          question: event.title,
+          question: market.question,
           url: `https://polymarket.com/event/${event.slug}`,
         };
       } else return null;
@@ -356,7 +356,7 @@ class PolymarketListener {
 ${data.odds}% | $${data.usdcAmount.toFixed(2)} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
-        message = `${emoji} ${data.marketName}
+        message = `${emoji} [${data.marketName}](${data.marketUrl})
 ${data.odds}% | $${data.usdcAmount.toFixed(2)} USDC`;
       }
 
