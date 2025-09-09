@@ -297,7 +297,7 @@ class PolymarketListener {
 
   private async getTraderMarketCount(traderAddress: string): Promise<number> {
     try {
-      const response: AxiosResponse<PolymarketApiResponse> = await axios.get(`${CONFIG.POLYMARKET_API_URL}/traded`, {
+      const response: AxiosResponse<PolymarketApiResponse> = await axios.get(`${CONFIG.POLYMARKET_DATA_API_URL}/traded`, {
         params: { user: traderAddress },
         timeout: 10000,
       });
@@ -314,7 +314,7 @@ class PolymarketListener {
   private async getMarketInfo(assetId: string): Promise<MarketInfo | null> {
     try {
       // Try to get market info from Polymarket API
-      const response = await axios.get(`${CONFIG.POLYMARKET_API_URL}/markets`, {
+      const response = await axios.get(`${CONFIG.POLYMARKET_GAMMA_API_URL}/markets`, {
         params: {
           clob_token_ids: [assetId],
         },
