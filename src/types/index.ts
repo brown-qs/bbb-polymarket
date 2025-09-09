@@ -35,8 +35,6 @@ export interface MarketInfo {
   readonly id: string;
   readonly question: string;
   readonly url: string;
-  readonly endDate: string;
-  readonly image: string;
 }
 
 // Telegram notification data
