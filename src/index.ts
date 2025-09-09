@@ -218,8 +218,8 @@ class PolymarketListener {
     const tokenAssetId = makerAssetId.toString() === "0" ? takerAssetId : makerAssetId;
     const tokenAmount =
       makerAssetId.toString() === "0"
-        ? parseFloat(ethers.formatUnits(takerAmountFilled, 18)) // Assuming 18 decimals for tokens
-        : parseFloat(ethers.formatUnits(makerAmountFilled, 18));
+        ? parseFloat(ethers.formatUnits(takerAmountFilled, 6)) // Assuming 6 decimals for tokens
+        : parseFloat(ethers.formatUnits(makerAmountFilled, 6));
 
     // Determine if this is a buy (buying tokens with USDC) or sell (selling tokens for USDC)
     const isBuy = makerAssetId.toString() === "0"; // If maker is selling USDC, taker is buying tokens
@@ -314,19 +314,29 @@ class PolymarketListener {
   private async getMarketInfo(assetId: string): Promise<MarketInfo | null> {
     try {
       // Try to get market info from Polymarket API
-      const response = await axios.get(`${CONFIG.POLYMARKET_GAMMA_API_URL}/markets`, {
+      const marketResponse = await axios.get(`https://clob.polymarket.com/book`, {
         params: {
-          clob_token_ids: [assetId],
+          token_id: assetId,
+        },
+        timeout: 10000,
+      });
+
+      const conditionId = marketResponse.data.market;
+
+      const response = await axios.get(`${CONFIG.POLYMARKET_DATA_API_URL}/trades`, {
+        params: {
+          limit: 1,
+          market: [conditionId],
         },
         timeout: 10000,
       });
 
       if (response.data && response.data.length > 0) {
-        const market = response.data[0];
+        const trade = response.data[0];
         return {
-          id: market.id,
-          question: market.question,
-          url: market.url || `https://polymarket.com/event/${market.slug}`,
+          id: trade.conditionId,
+          question: trade.title,
+          url: `https://polymarket.com/event/${trade.eventSlug}/${trade.slug}`,
         };
       } else return null;
     } catch (error: any) {
@@ -351,11 +361,11 @@ class PolymarketListener {
       if (data.isBuy) {
         // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
         message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${data.tradeSize.toFixed(2)} tokens`;
+${data.odds}% | $${data.usdcAmount.toFixed(2)} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
         message = `${emoji} ${data.marketName}
-${data.odds}% | ${data.tradeSize.toFixed(2)} tokens`;
+${data.odds}% | $${data.usdcAmount.toFixed(2)} USDC`;
       }
 
       await this.telegramBot.sendMessage(CONFIG.TELEGRAM_CHAT_ID, message, {
