@@ -353,11 +353,11 @@ class PolymarketListener {
       if (data.isBuy) {
         // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
         message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | $${data.usdcAmount.toFixed(2)} USDC`;
+${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
         message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | $${data.usdcAmount.toFixed(2)} USDC`;
+${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
       }
 
       await this.telegramBot.sendMessage(CONFIG.TELEGRAM_CHAT_ID, message, {
