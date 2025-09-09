@@ -7,7 +7,8 @@ export interface Config {
   readonly POLYGON_RPC_URL: string;
   readonly TELEGRAM_BOT_TOKEN?: string;
   readonly TELEGRAM_CHAT_ID?: string;
-  readonly POLYMARKET_API_URL: string;
+  readonly POLYMARKET_DATA_API_URL: string;
+  readonly POLYMARKET_GAMMA_API_URL: string;
   readonly EXCHANGE_CONTRACT: string;
   readonly CTF_EXCHANGE_CONTRACT: string;
   readonly MIN_TRADE_AMOUNT_USDC: number;
@@ -34,6 +35,8 @@ export interface MarketInfo {
   readonly id: string;
   readonly question: string;
   readonly url: string;
+  readonly endDate: string;
+  readonly image: string;
 }
 
 // Telegram notification data
@@ -91,7 +94,7 @@ export class ApiError extends PolymarketListenerError {
 }
 
 // Contract ABI type - will be imported in the main file
-export const ORDERS_MATCHED_ABI: any = null; // Will be set in main file
+export const ORDERS_MATCHED_ABI = require("../abi/exchange.json"); // Will be set in main file
 
 // Constants
 export const USDC_ADDRESS = "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174" as const;
@@ -99,7 +102,8 @@ export const USDC_DECIMALS = 6 as const;
 export const DEFAULT_CONFIG: Partial<Config> = {
   POLYGON_WS_URL: "wss://polygon-rpc.com",
   POLYGON_RPC_URL: "https://polygon-rpc.com",
-  POLYMARKET_API_URL: "https://data-api.polymarket.com",
+  POLYMARKET_DATA_API_URL: "https://data-api.polymarket.com",
+  POLYMARKET_GAMMA_API_URL: "https://gamma-api.polymarket.com",
   EXCHANGE_CONTRACT: "0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E",
   CTF_EXCHANGE_CONTRACT: "0xc5d563a36ae78145c45a50134d48a1215220f80a",
   MIN_TRADE_AMOUNT_USDC: 3500,
