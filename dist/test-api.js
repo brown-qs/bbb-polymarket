@@ -1,7 +1,12 @@
-import axios from 'axios';
-import dotenv from 'dotenv';
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const axios_1 = __importDefault(require("axios"));
+const dotenv_1 = __importDefault(require("dotenv"));
 // Load environment variables
-dotenv.config();
+dotenv_1.default.config();
 const POLYMARKET_API_URL = process.env.POLYMARKET_API_URL || 'https://gamma-api.polymarket.com';
 // Test addresses (you can replace these with real addresses)
 const TEST_ADDRESSES = [
@@ -14,7 +19,7 @@ async function testPolymarketAPI() {
     for (const address of TEST_ADDRESSES) {
         try {
             console.log(`\n🔍 Testing address: ${address}`);
-            const response = await axios.get(`${POLYMARKET_API_URL}/traded`, {
+            const response = await axios_1.default.get(`${POLYMARKET_API_URL}/traded`, {
                 params: { user: address },
                 timeout: 10000
             });
@@ -28,7 +33,7 @@ async function testPolymarketAPI() {
             }
         }
         catch (error) {
-            if (axios.isAxiosError(error)) {
+            if (axios_1.default.isAxiosError(error)) {
                 console.error(`❌ Error testing ${address}:`, error.message);
                 if (error.response) {
                     console.error(`   Status: ${error.response.status}`);

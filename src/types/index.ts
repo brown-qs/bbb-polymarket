@@ -6,7 +6,8 @@ export interface Config {
   readonly POLYGON_WS_URL: string;
   readonly POLYGON_RPC_URL: string;
   readonly TELEGRAM_BOT_TOKEN?: string;
-  readonly TELEGRAM_CHAT_ID?: string;
+  readonly TELEGRAM_FRESHIE_CHAT_ID?: string;
+  readonly TELEGRAM_PRO_CHAT_ID?: string;
   readonly POLYMARKET_DATA_API_URL: string;
   readonly POLYMARKET_GAMMA_API_URL: string;
   readonly EXCHANGE_CONTRACT: string;
@@ -50,6 +51,50 @@ export interface TelegramNotificationData {
   readonly tradeSize: number;
   readonly isBuy: boolean;
   readonly assetId: string;
+}
+
+// Pro module notification data
+export interface ProNotificationData {
+  readonly traderAddress: string;
+  readonly usdcAmount: number;
+  readonly exchangeType: string;
+  readonly traderRole: string;
+  readonly marketName: string;
+  readonly marketUrl: string;
+  readonly odds: number;
+  readonly tradeSize: number;
+  readonly isBuy: boolean;
+  readonly assetId: string;
+  readonly winrate?: number;
+  readonly isTopProfit: boolean;
+  readonly rank?: number | undefined;
+}
+
+// Closed position data from Polymarket API
+export interface ClosedPosition {
+  readonly proxyWallet: string;
+  readonly asset: string;
+  readonly conditionId: string;
+  readonly avgPrice: number;
+  readonly totalBought: number;
+  readonly realizedPnl: number;
+  readonly curPrice: number;
+  readonly title: string;
+  readonly slug: string;
+  readonly icon: string;
+  readonly eventSlug: string;
+  readonly outcome: string;
+  readonly outcomeIndex: number;
+  readonly oppositeOutcome: string;
+  readonly oppositeAsset: string;
+  readonly endDate: string;
+}
+
+// Winrate calculation result
+export interface WinrateResult {
+  readonly totalTrades: number;
+  readonly successfulTrades: number;
+  readonly winrate: number;
 }
 
 // Trade analysis result

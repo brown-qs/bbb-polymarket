@@ -10,6 +10,8 @@
     "setup": "tsc && node dist/setup.js",
     "test-api": "tsc && node dist/test-api.js",
     "test-websocket": "tsc && node dist/test-websocket.js",
+    "test-modules": "tsc && node dist/test-modules.js",
+    "update-top-profits": "tsc && node dist/scripts/updateTopProfits.js",
     "clean": "rm -rf dist"
   },
   "dependencies": {

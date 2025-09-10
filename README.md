@@ -1,17 +1,19 @@
-# Polymarket Freshie Listener 🚨
+# Polymarket Alert System 🚨
 
-A real-time listener that monitors Polymarket for large trades (≥$3,500 USDC) executed by "Freshie" traders - users who have participated in fewer than 10 markets.
+A modular real-time listener that monitors Polymarket for large trades (≥$3,500 USDC) and sends alerts for both "Freshie" traders and "Pro" traders based on different criteria.
 
 ## Features
 
 - 🔍 **Real-time Monitoring**: Listens to `OrdersMatched` events on both Polymarket exchange contracts using WebSocket connections
 - 💰 **Large Trade Detection**: Filters trades ≥$3,500 USDC
-- 👶 **Freshie Detection**: Identifies traders with <10 market participations using Polymarket API
-- 📱 **Telegram Notifications**: Instant alerts when a Freshie makes a large trade
+- 👶 **Freshie Module**: Identifies traders with <10 market participations using Polymarket API
+- 💎 **Pro Module**: Identifies advanced traders based on top profits list OR high winrate (70%+) with $1000+ trades
+- 📱 **Dual Telegram Notifications**: Separate channels for Freshies and Pro traders
 - 🛡️ **Duplicate Prevention**: Avoids processing the same trade multiple times
 - 🔄 **Multi-Contract Support**: Monitors both main exchange and CTF exchange contracts
 - 🔌 **WebSocket Reliability**: Automatic reconnection with exponential backoff
 - ⚡ **Low Latency**: Real-time event notifications (not polling)
+- 📊 **Winrate Calculation**: Fetches all closed positions with pagination to calculate accurate winrates
 
 ## Setup
 
@@ -38,7 +40,8 @@ POLYGON_RPC_URL=https://polygon-rpc.com
 
 # Telegram Bot Configuration
 TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
-TELEGRAM_CHAT_ID=your_telegram_chat_id_here
+TELEGRAM_FRESHIE_CHAT_ID=your_freshie_telegram_chat_id_here
+TELEGRAM_PRO_CHAT_ID=your_pro_telegram_chat_id_here
 
 # Polymarket API
 POLYMARKET_API_URL=https://gamma-api.polymarket.com
@@ -69,6 +72,28 @@ npm start
 npm run dev
 ```
 
+## Architecture
+
+The system is built with a modular architecture:
+
+```
+src/
+├── modules/
+│   ├── FreshiesModule.ts    # Handles freshie detection and notifications
+│   └── ProModule.ts         # Handles pro trader detection and notifications
+├── data/
+│   └── topProfits.json      # Local database of top profit traders
+├── types/
+│   └── index.ts             # TypeScript type definitions
+└── index.ts                 # Main listener and module orchestration
+```
+
+### Module Responsibilities
+
+- **FreshiesModule**: Detects traders with <10 market participations
+- **ProModule**: Detects advanced traders using top profits list or winrate calculation
+- **Main Listener**: Orchestrates both modules and handles WebSocket events
+
 ## How It Works
 
 ### Event Monitoring
@@ -83,15 +108,28 @@ For each `OrdersMatched` event, the system:
 3. Converts from wei to USDC (6 decimals)
 4. Compares against the minimum threshold ($3,500)
 
-### Freshie Detection
+### Module Detection
+
+#### Freshie Module
 When a large trade is detected:
 1. Extracts trader addresses from the event
 2. Calls Polymarket API: `GET /traded?user={address}`
 3. Checks if `traded` count < 10
-4. Sends Telegram notification if conditions are met
+4. Sends Telegram notification to Freshies channel if conditions are met
+
+#### Pro Module
+When a large trade is detected:
+1. Checks if trader is in the `topProfits` list (from `src/data/topProfits.json`)
+2. If not in top profits, calculates winrate:
+   - Fetches all closed positions using `GET /closed-positions?user={address}` with pagination
+   - Calculates winrate: `(successful trades / total trades) * 100`
+   - Successful trade = `curPrice === 1`
+3. Pro criteria: Either in top profits OR (USDC amount ≥ $1000 AND winrate ≥ 70%)
+4. Sends Telegram notification to Pro channel if conditions are met
 
 ### API Reference
 - **Polymarket API**: [Get total markets a user has traded](https://docs.polymarket.com/api-reference/misc/get-total-markets-a-user-has-traded)
+- **Polymarket API**: [Get closed positions for a user](https://docs.polymarket.com/api-reference/core/get-closed-positions-for-a-user)
 - **Contract**: [Polymarket Exchange on PolygonScan](https://polygonscan.com/address/0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E)
 
 ## Configuration Options
@@ -103,20 +141,26 @@ When a large trade is detected:
 | `POLYGON_WS_URL` | Polygon WebSocket RPC endpoint | wss://polygon-rpc.com |
 | `POLYGON_RPC_URL` | Polygon HTTP RPC endpoint (fallback) | https://polygon-rpc.com |
 
-## Telegram Notification Format
+## Telegram Notification Formats
 
+### Freshie Alert Format
 ```
-🚨 **FRESHIE ALERT!** 🚨
+🟢 [Market Name](https://polymarket.com/event/market-slug)
+65% | 5250 USDC
+```
 
-👶 **New Trader Detected**
-📍 Address: `0x1234...5678`
-📊 Markets Participated: **3**
-💰 Trade Amount: **$5,250 USDC**
-🏪 Exchange: Main Exchange
-👤 Role: Left Maker
+### Pro Alert Format
 
-🔗 [View on PolygonScan](https://polygonscan.com/address/0x1234...5678)
-⏰ 12/8/2024, 3:45:23 PM
+#### Top Profit Trader (Rank 58)
+```
+🏆 5️⃣8️⃣. [Market Name](https://polymarket.com/event/market-slug)
+65% | 5250 USDC
+```
+
+#### High Winrate Trader
+```
+🎖️ [Market Name](https://polymarket.com/event/market-slug)
+65% | 5250 USDC
 ```
 
 ## Troubleshooting
