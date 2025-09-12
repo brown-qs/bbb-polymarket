@@ -13,6 +13,7 @@ import {
   WinrateResult,
   ApiError,
 } from "../types";
+import { DatabaseService } from "../services/DatabaseService";
 
 interface TopProfitsData {
   topProfits: string[];
@@ -24,11 +25,13 @@ export class ProModule {
   private readonly config: Config;
   private readonly telegramBot: TelegramBot | null;
   private readonly topProfitsData: TopProfitsData;
+  private readonly databaseService: DatabaseService;
 
   constructor(config: Config, telegramBot: TelegramBot | null) {
     this.config = config;
     this.telegramBot = telegramBot;
     this.topProfitsData = this.loadTopProfitsData();
+    this.databaseService = new DatabaseService();
   }
 
   async checkAndNotifyPro(
@@ -49,7 +52,7 @@ export class ProModule {
 
       // If not in topProfits, check winrate criteria
       if (!isTopProfit) {
-        if (tradeAnalysis.usdcAmount >= 1000) {
+        if (tradeAnalysis.usdcAmount >= 1500) {
           const winrateResult = await this.calculateWinrate(traderAddress);
           winrate = winrateResult.winrate;
           meetsWinrateCriteria = winrate >= 70;
@@ -72,6 +75,19 @@ export class ProModule {
         // Calculate odds: (USDT amount / Token amount) * 100
         const odds = Math.round((tradeAnalysis.usdcAmount / tradeAnalysis.tokenAmount) * 100);
 
+        // Get trade count for this question
+        const tradeCount = await this.databaseService.incrementTradeCount(marketInfo.question);
+
+        // Get total PnL for the trader
+        let totalPnl: number | undefined;
+        if (!isTopProfit) {
+          // For rate pro traders, get their PnL
+          totalPnl = await this.getTraderPnl(traderAddress);
+        } else {
+          // For top profit traders, get their PnL from the top profits data
+          totalPnl = await this.getTraderPnl(traderAddress);
+        }
+
         const notificationData: ProNotificationData = {
           traderAddress,
           usdcAmount: tradeAnalysis.usdcAmount,
@@ -85,6 +101,8 @@ export class ProModule {
           assetId: tradeAnalysis.assetId,
           winrate,
           isTopProfit,
+          totalPnl,
+          tradeCount,
           ...(rank && { rank }),
         };
 
@@ -240,14 +258,30 @@ export class ProModule {
         prefix = "🎖️ ";
       }
 
+      // Get counter prefix
+      const counterPrefix = data.tradeCount === 1 ? "⭐️" : `[${data.tradeCount}]`;
+      
+      // Create USDC amount with PolygonScan link (we'll need transaction hash for this)
+      const usdcAmountText = `[${Math.floor(data.usdcAmount)} USDC](https://polygonscan.com/tx/0x)`;
+      
+      // Create PnL and Winrate text with Polymarket profile link
+      let pnlWinrateText = "";
+      if (data.isTopProfit && data.totalPnl !== undefined) {
+        // Top profit trader - only show PnL
+        pnlWinrateText = `[$${data.totalPnl.toLocaleString()} PnL](https://polymarket.com/${data.traderAddress})`;
+      } else if (data.winrate !== undefined && data.totalPnl !== undefined) {
+        // Rate pro trader - show both PnL and winrate
+        pnlWinrateText = `[$${data.totalPnl.toLocaleString()} PnL | ${data.winrate.toFixed(1)}% WR](https://polymarket.com/${data.traderAddress})`;
+      }
+
       if (data.isBuy) {
-        // Buy format: prefix [Market Name](url) Odds | USDC amount
-        message = `${prefix}[${data.marketName}](${data.marketUrl})
-${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
+        // Buy format: counter prefix prefix 🟢 [Market Name](url) Odds | USDC | PnL | Winrate
+        message = `${counterPrefix} ${prefix}${emoji} [${data.marketName}](${data.marketUrl})
+${data.odds}% | ${usdcAmountText} | ${pnlWinrateText}`;
       } else {
-        // Sell format: prefix [Market Name](url) Odds | USDC amount
-        message = `${prefix}[${data.marketName}](${data.marketUrl})
-${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
+        // Sell format: counter prefix prefix 🔴 [Market Name](url) Odds | USDC | PnL | Winrate
+        message = `${counterPrefix} ${prefix}${emoji} [${data.marketName}](${data.marketUrl})
+${data.odds}% | ${usdcAmountText} | ${pnlWinrateText}`;
       }
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_PRO_CHAT_ID, message, {
@@ -258,6 +292,30 @@ ${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
       console.log(`📱 [Pro] Telegram ${action} notification sent successfully!`);
     } catch (error) {
       console.error("❌ [Pro] Error sending Telegram notification:", error);
+    }
+  }
+
+  private async getTraderPnl(traderAddress: string): Promise<number | undefined> {
+    try {
+      const response = await axios.get(
+        "https://lb-api.polymarket.com/profit",
+        {
+          params: {
+            window: "all",
+            limit: 1,
+            address: traderAddress,
+          },
+          timeout: 10000,
+        }
+      );
+
+      if (response.data && response.data.length > 0) {
+        return response.data[0].amount;
+      }
+      return undefined;
+    } catch (error) {
+      console.warn(`⚠️ [Pro] Could not fetch PnL for ${traderAddress}:`, error);
+      return undefined;
     }
   }
 

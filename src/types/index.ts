@@ -68,6 +68,9 @@ export interface ProNotificationData {
   readonly winrate?: number;
   readonly isTopProfit: boolean;
   readonly rank?: number | undefined;
+  readonly totalPnl?: number | undefined;
+  readonly tradeCount: number;
+  readonly transactionHash?: string;
 }
 
 // Closed position data from Polymarket API
