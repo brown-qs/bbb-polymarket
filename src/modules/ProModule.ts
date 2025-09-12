@@ -269,13 +269,13 @@ export class ProModule {
       let pnlWinrateText = "";
       if (data.isTopProfit && data.totalPnl !== undefined) {
         // Top profit trader - only show PnL
-        const pnl = data.totalPnl.toLocaleString();
-        pnlWinrateText = `[${escapeMarkdownV2(`$${pnl} PnL`)}](https://polymarket.com/${data.traderAddress})`;
+        const pnl = this.humanizePnl(data.totalPnl);
+        pnlWinrateText = `[${escapeMarkdownV2(`${pnl} PnL`)}](https://polymarket.com/${data.traderAddress})`;
       } else if (data.winrate !== undefined && data.totalPnl !== undefined) {
         // Rate pro trader - show both PnL and winrate
-        const pnl = data.totalPnl.toLocaleString();
+        const pnl = this.humanizePnl(data.totalPnl);
         const winrate = data.winrate.toFixed(1);
-        pnlWinrateText = `[${escapeMarkdownV2(`$${pnl} PnL | ${winrate}% WR`)}](https://polymarket.com/${data.traderAddress})`;
+        pnlWinrateText = `[${escapeMarkdownV2(`${pnl} PnL | ${winrate}% WR`)}](https://polymarket.com/${data.traderAddress})`;
       }
 
       if (data.isBuy) {
@@ -320,6 +320,29 @@ ${escapeMarkdownV2(data.odds.toString())}% \\| ${usdcAmountText} \\| ${pnlWinrat
     } catch (error) {
       console.warn(`⚠️ [Pro] Could not fetch PnL for ${traderAddress}:`, error);
       return undefined;
+    }
+  }
+
+  private humanizePnl(pnl: number): string {
+    const isNegative = pnl < 0;
+    const absPnl = Math.abs(pnl);
+    
+    if (absPnl >= 1000000000) {
+      // Billions
+      const value = Math.round(absPnl / 1000000000);
+      return `${isNegative ? '-' : ''}$${value}b`;
+    } else if (absPnl >= 1000000) {
+      // Millions
+      const value = Math.round(absPnl / 1000000);
+      return `${isNegative ? '-' : ''}$${value}m`;
+    } else if (absPnl >= 1000) {
+      // Thousands
+      const value = Math.round(absPnl / 1000);
+      return `${isNegative ? '-' : ''}$${value}k`;
+    } else {
+      // Less than 1000
+      const value = Math.round(absPnl);
+      return `${isNegative ? '-' : ''}$${value}`;
     }
   }
 
