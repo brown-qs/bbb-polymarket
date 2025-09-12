@@ -131,18 +131,23 @@ export class FreshiesModule {
 
       let message: string;
 
+      // Escape special characters for MarkdownV2
+      const escapedMarketName = data.marketName.replace(/[_*[\]()~`>#+=|{}.!-]/g, '\\$&');
+      const escapedMarketUrl = data.marketUrl.replace(/[()]/g, '\\$&');
+      const usdcAmount = Math.floor(data.usdcAmount);
+
       if (data.isBuy) {
         // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
-        message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
+        message = `${emoji} [${escapedMarketName}](${escapedMarketUrl})
+${data.odds}% \\| ${usdcAmount} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
-        message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${Math.floor(data.usdcAmount)} USDC`;
+        message = `${emoji} [${escapedMarketName}](${escapedMarketUrl})
+${data.odds}% \\| ${usdcAmount} USDC`;
       }
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_FRESHIE_CHAT_ID, message, {
-        parse_mode: "Markdown",
+        parse_mode: "MarkdownV2",
         disable_web_page_preview: true,
       });
 

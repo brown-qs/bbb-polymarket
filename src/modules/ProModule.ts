@@ -257,34 +257,42 @@ export class ProModule {
         prefix = "🎖️ ";
       }
 
-      // Get counter prefix
-      const counterPrefix = data.tradeCount === 1 ? "⭐️" : `[${data.tradeCount}]`;
+      // Get counter prefix (escape brackets for MarkdownV2)
+      const counterPrefix = data.tradeCount === 1 ? "⭐️" : `\\[${data.tradeCount}\\]`;
       
-      // Create USDC amount with PolygonScan link
-      const usdcAmountText = `[${Math.floor(data.usdcAmount)} USDC](https://polygonscan.com/tx/${data.transactionHash})`;
+      // Create USDC amount with PolygonScan link (escape special chars for MarkdownV2)
+      const usdcAmount = Math.floor(data.usdcAmount);
+      const usdcAmountText = `[${usdcAmount} USDC](https://polygonscan\\.com/tx/${data.transactionHash})`;
       
       // Create PnL and Winrate text with Polymarket profile link
       let pnlWinrateText = "";
       if (data.isTopProfit && data.totalPnl !== undefined) {
         // Top profit trader - only show PnL
-        pnlWinrateText = `[$${data.totalPnl.toLocaleString()} PnL](https://polymarket.com/${data.traderAddress})`;
+        const pnl = data.totalPnl.toLocaleString().replace(/,/g, '\\,');
+        pnlWinrateText = `[$${pnl} PnL](https://polymarket\\.com/${data.traderAddress})`;
       } else if (data.winrate !== undefined && data.totalPnl !== undefined) {
         // Rate pro trader - show both PnL and winrate
-        pnlWinrateText = `[$${data.totalPnl.toLocaleString()} PnL | ${data.winrate.toFixed(1)}% WR](https://polymarket.com/${data.traderAddress})`;
+        const pnl = data.totalPnl.toLocaleString().replace(/,/g, '\\,');
+        const winrate = data.winrate.toFixed(1);
+        pnlWinrateText = `[$${pnl} PnL \\| ${winrate}% WR](https://polymarket\\.com/${data.traderAddress})`;
       }
+
+      // Escape special characters for MarkdownV2
+      const escapedMarketName = data.marketName.replace(/[_*[\]()~`>#+=|{}.!-]/g, '\\$&');
+      const escapedMarketUrl = data.marketUrl.replace(/[()]/g, '\\$&');
 
       if (data.isBuy) {
         // Buy format: counter prefix prefix 🟢 [Market Name](url) Odds | USDC | PnL | Winrate
-        message = `${counterPrefix} ${prefix}${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${usdcAmountText} | ${pnlWinrateText}`;
+        message = `${counterPrefix} ${prefix}${emoji} [${escapedMarketName}](${escapedMarketUrl})
+${data.odds}% \\| ${usdcAmountText} \\| ${pnlWinrateText}`;
       } else {
         // Sell format: counter prefix prefix 🔴 [Market Name](url) Odds | USDC | PnL | Winrate
-        message = `${counterPrefix} ${prefix}${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${usdcAmountText} | ${pnlWinrateText}`;
+        message = `${counterPrefix} ${prefix}${emoji} [${escapedMarketName}](${escapedMarketUrl})
+${data.odds}% \\| ${usdcAmountText} \\| ${pnlWinrateText}`;
       }
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_PRO_CHAT_ID, message, {
-        parse_mode: "Markdown",
+        parse_mode: "MarkdownV2",
         disable_web_page_preview: true,
       });
 

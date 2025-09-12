@@ -1,4 +1,4 @@
-import { ethers, EventLog } from "ethers";
+import { ContractEventPayload, ethers, EventLog } from "ethers";
 import TelegramBot from "node-telegram-bot-api";
 import dotenv from "dotenv";
 import {
@@ -145,7 +145,7 @@ class PolymarketListener {
           takerAssetId: bigint,
           makerAmountFilled: bigint,
           takerAmountFilled: bigint,
-          event: EventLog
+          event: ContractEventPayload
         ) => {
           console.log({event}, "exchange event");
           this.handleOrdersMatched(
@@ -156,7 +156,7 @@ class PolymarketListener {
             takerAssetId,
             makerAmountFilled,
             takerAmountFilled,
-            event.transactionHash
+            event.log.transactionHash
           );
         }
       );
@@ -170,9 +170,8 @@ class PolymarketListener {
           takerAssetId: bigint,
           makerAmountFilled: bigint,
           takerAmountFilled: bigint,
-          event: EventLog
+          event: ContractEventPayload
         ) => {
-          console.log({event}, "ctf exchange event");
           this.handleOrdersMatched(
             "CTF Exchange", 
             takerOrderHash, 
@@ -181,7 +180,7 @@ class PolymarketListener {
             takerAssetId, 
             makerAmountFilled, 
             takerAmountFilled,
-            event.transactionHash
+            event.log.transactionHash
           );
         }
       );
