@@ -259,7 +259,7 @@ export class ProModule {
       }
 
       // Get counter prefix
-      const counterPrefix = data.tradeCount === 1 ? "⭐️" : `[${escapeMarkdownV2(data.tradeCount.toString())}]`;
+      const counterPrefix = data.tradeCount === 1 ? "⭐️" : `${escapeMarkdownV2("["+data.tradeCount.toString()+"]")}`;
       
       // Create USDC amount with PolygonScan link
       const usdcAmount = Math.floor(data.usdcAmount);
