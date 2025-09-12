@@ -23,22 +23,22 @@ export function escapeMarkdownV2(text: string): string {
 export function escapeMarkdownV2Message(message: string): string {
   if (!message) return message;
 
-  // First, protect MarkdownV2 link syntax by temporarily replacing it
+  // First, protect only the URLs in links by temporarily replacing them
   const linkRegex = /\[([^\]]*)\]\(([^)]*)\)/g;
-  const protectedLinks: string[] = [];
+  const protectedUrls: string[] = [];
   let protectedMessage = message.replace(linkRegex, (match, text, url) => {
-    const index = protectedLinks.length;
-    protectedLinks.push(match);
-    return `__LINK_${index}__`;
+    const index = protectedUrls.length;
+    protectedUrls.push(url);
+    return `[${text}](URLPLACEHOLDER${index}URLPLACEHOLDER)`;
   });
 
   // Escape all special characters in the protected message
   const escapedMessage = escapeMarkdownV2(protectedMessage);
 
-  // Restore the original link syntax (which should not be escaped)
+  // Restore the original URLs (which should not be escaped)
   let finalMessage = escapedMessage;
-  protectedLinks.forEach((link, index) => {
-    finalMessage = finalMessage.replace(`__LINK_${index}__`, link);
+  protectedUrls.forEach((url, index) => {
+    finalMessage = finalMessage.replace(`URLPLACEHOLDER${index}URLPLACEHOLDER`, url);
   });
 
   return finalMessage;
