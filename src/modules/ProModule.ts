@@ -251,7 +251,7 @@ export class ProModule {
 
       if (data.isTopProfit && data.rank) {
         // Top profit format: 🏆 5️⃣8️⃣. [Market Name](url)
-        prefix = `🏆 ${this.getRankEmoji(data.rank)}. `;
+        prefix = `🏆 ${this.getRankEmoji(data.rank)} `;
       } else if (data.winrate !== undefined) {
         // High winrate format: 🎖️ [Market Name](url)
         prefix = "🎖️ ";
