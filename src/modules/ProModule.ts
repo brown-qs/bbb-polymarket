@@ -281,11 +281,11 @@ export class ProModule {
       if (data.isBuy) {
         // Buy format: counter prefix prefix 🟢 [Market Name](url) Odds | USDC | PnL | Winrate
         message = `${counterPrefix} ${prefix}${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
-${escapeMarkdownV2(data.odds.toString())}% | ${usdcAmountText} | ${pnlWinrateText}`;
+${escapeMarkdownV2(data.odds.toString())}% \\| ${usdcAmountText} \\| ${pnlWinrateText}`;
       } else {
         // Sell format: counter prefix prefix 🔴 [Market Name](url) Odds | USDC | PnL | Winrate
         message = `${counterPrefix} ${prefix}${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
-${escapeMarkdownV2(data.odds.toString())}% | ${usdcAmountText} | ${pnlWinrateText}`;
+${escapeMarkdownV2(data.odds.toString())}% \\| ${usdcAmountText} \\| ${pnlWinrateText}`;
       }
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_PRO_CHAT_ID, message, {
