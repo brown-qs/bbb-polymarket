@@ -14,6 +14,21 @@ A modular real-time listener that monitors Polymarket for large trades (≥$3,50
 - 🔌 **WebSocket Reliability**: Automatic reconnection with exponential backoff
 - ⚡ **Low Latency**: Real-time event notifications (not polling)
 - 📊 **Winrate Calculation**: Fetches all closed positions with pagination to calculate accurate winrates
+- 🗄️ **Comprehensive Database**: PostgreSQL with Prisma ORM for full trade tracking and analytics
+- 📈 **Market Analytics**: Real-time market statistics and trade counts
+- 👥 **Trader Analytics**: Individual trader statistics, winrates, and PnL tracking
+
+## Database Architecture
+
+The system uses a comprehensive PostgreSQL database with the following key models:
+
+- **Trades**: Complete trade records with all metadata
+- **Markets**: Market information and statistics
+- **TopProfitTraders**: Top 100 profit traders from Polymarket API
+- **TraderStats**: Individual trader analytics and performance
+- **MarketStats**: Market-level analytics and volume tracking
+
+See [Database Schema Documentation](docs/DATABASE_SCHEMA.md) for detailed information.
 
 ## Setup
 
@@ -50,12 +65,30 @@ POLYMARKET_API_URL=https://gamma-api.polymarket.com
 EXCHANGE_CONTRACT=0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E
 CTF_EXCHANGE_CONTRACT=0xc5d563a36ae78145c45a50134d48a1215220f80a
 
+# Database
+DATABASE_URL="postgresql://username:password@localhost:5432/polymarket_alerts?schema=public"
+
 # Configuration
 MIN_TRADE_AMOUNT_USDC=3500
 MAX_MARKET_PARTICIPATIONS=10
 ```
 
-### 3. Telegram Bot Setup
+### 3. Database Setup
+
+Set up PostgreSQL database and initialize the schema:
+
+```bash
+# Generate Prisma client
+npm run db:generate
+
+# Push schema to database (creates tables)
+npm run db:push
+
+# Sync top profit traders from Polymarket API
+npm run update-top-profits
+```
+
+### 4. Telegram Bot Setup
 
 1. Create a new bot by messaging [@BotFather](https://t.me/botfather) on Telegram
 2. Get your bot token and add it to `.env`
@@ -72,6 +105,21 @@ npm start
 npm run dev
 ```
 
+## Available Scripts
+
+- `npm run build` - Build TypeScript to JavaScript
+- `npm start` - Start the application
+- `npm run dev` - Start in development mode with auto-restart
+- `npm run setup` - Initial project setup
+- `npm run test-api` - Test Polymarket API connectivity
+- `npm run test-websocket` - Test WebSocket connection
+- `npm run test-modules` - Test Freshies and Pro modules
+- `npm run update-top-profits` - Update top profits list from Polymarket API
+- `npm run db:generate` - Generate Prisma client
+- `npm run db:push` - Push schema to database
+- `npm run db:migrate` - Run database migrations
+- `npm run clean` - Clean build directory
+
 ## Architecture
 
 The system is built with a modular architecture:
@@ -81,10 +129,14 @@ src/
 ├── modules/
 │   ├── FreshiesModule.ts    # Handles freshie detection and notifications
 │   └── ProModule.ts         # Handles pro trader detection and notifications
-├── data/
-│   └── topProfits.json      # Local database of top profit traders
+├── services/
+│   └── DatabaseService.ts   # Database operations and analytics
+├── scripts/
+│   └── updateTopProfits.ts  # Sync top profit traders from API
 ├── types/
 │   └── index.ts             # TypeScript type definitions
+├── prisma/
+│   └── schema.prisma        # Database schema definition
 └── index.ts                 # Main listener and module orchestration
 ```
 
@@ -92,6 +144,7 @@ src/
 
 - **FreshiesModule**: Detects traders with <10 market participations
 - **ProModule**: Detects advanced traders using top profits list or winrate calculation
+- **DatabaseService**: Manages comprehensive trade tracking and analytics
 - **Main Listener**: Orchestrates both modules and handles WebSocket events
 
 ## How It Works

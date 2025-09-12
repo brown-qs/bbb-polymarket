@@ -1,6 +1,5 @@
 import axios from "axios";
-import fs from "fs";
-import path from "path";
+import { DatabaseService, TopProfitTraderData } from "../services/DatabaseService";
 
 interface TopProfitTrader {
   proxyWallet: string;
@@ -12,13 +11,9 @@ interface TopProfitTrader {
   profileImageOptimized: string;
 }
 
-interface TopProfitsData {
-  topProfits: string[];
-  lastUpdated: string;
-  description: string;
-}
-
 async function updateTopProfits(): Promise<void> {
+  const databaseService = new DatabaseService();
+  
   try {
     console.log("🔄 Fetching top 100 profit traders from Polymarket...");
     
@@ -35,22 +30,21 @@ async function updateTopProfits(): Promise<void> {
     const traders = response.data;
     console.log(`✅ Fetched ${traders.length} traders`);
 
-    // Extract just the wallet addresses (sorted by profit amount)
-    const topProfits = traders.map(trader => trader.proxyWallet);
+    // Transform data for database
+    const topProfitTraders: TopProfitTraderData[] = traders.map((trader, index) => ({
+      address: trader.proxyWallet,
+      rank: index + 1,
+      totalPnl: trader.amount,
+      pseudonym: trader.pseudonym,
+      name: trader.name,
+      bio: trader.bio,
+      profileImage: trader.profileImage,
+    }));
 
-    // Create the data structure
-    const topProfitsData: TopProfitsData = {
-      topProfits,
-      lastUpdated: new Date().toISOString(),
-      description: "List of wallet addresses that are considered top profit traders, sorted by rank (index + 1 = rank). This is a temporary local file that should be replaced with a proper database in production."
-    };
+    // Sync to database
+    await databaseService.syncTopProfitTraders(topProfitTraders);
 
-    // Write to file
-    const dataPath = path.join(__dirname, "../data/topProfits.json");
-    fs.writeFileSync(dataPath, JSON.stringify(topProfitsData, null, 2));
-
-    console.log(`💾 Updated topProfits.json with ${topProfits.length} traders`);
-    console.log(`📅 Last updated: ${topProfitsData.lastUpdated}`);
+    console.log(`💾 Synced ${topProfitTraders.length} traders to database`);
     
     // Show top 5 for verification
     console.log("\n🏆 Top 5 traders:");
@@ -68,6 +62,8 @@ async function updateTopProfits(): Promise<void> {
       console.error(`   Message: ${error.message}`);
     }
     process.exit(1);
+  } finally {
+    await databaseService.disconnect();
   }
 }
 

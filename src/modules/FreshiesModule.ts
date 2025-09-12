@@ -24,7 +24,8 @@ export class FreshiesModule {
     traderAddress: string,
     tradeAnalysis: TradeAnalysis,
     exchangeType: ExchangeType,
-    traderRole: TraderRole
+    traderRole: TraderRole,
+    transactionHash: string
   ): Promise<boolean> {
     try {
       console.log(`🔍 [Freshies] Checking trader: ${traderAddress} (${traderRole})`);

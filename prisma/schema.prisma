@@ -10,12 +10,94 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model TradeCount {
-  id        String   @id @default(cuid())
-  question  String   @unique
-  count     Int      @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// Top profit traders from Polymarket API
+model TopProfitTrader {
+  id          String   @id @default(cuid())
+  address     String   @unique
+  rank        Int
+  totalPnl    Float
+  pseudonym   String?
+  name        String?
+  bio         String?
+  profileImage String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  @@map("trade_counts")
+  @@map("top_profit_traders")
+}
+
+// Market information
+model Market {
+  id          String   @id @default(cuid())
+  question    String   @unique
+  url         String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  trades      Trade[]
+  marketStats MarketStats?
+
+  @@map("markets")
+}
+
+// Individual trades
+model Trade {
+  id                String   @id @default(cuid())
+  transactionHash   String?  // PolygonScan link
+  traderAddress     String
+  usdcAmount        Float
+  tokenAmount       Float
+  odds              Int
+  isBuy             Boolean
+  exchangeType      String   // "Main Exchange" or "CTF Exchange"
+  traderRole        String   // "Taker" or "Maker"
+  assetId           String
+  marketId          String?
+  alertType         AlertType
+  createdAt         DateTime @default(now())
+
+  // Relations
+  market            Market?          @relation(fields: [marketId], references: [id])
+
+  @@map("trades")
+}
+
+// Alert types for different trader categories
+enum AlertType {
+  FRESHIE
+  TOP_PROFIT
+  HIGH_WINRATE
+  REGULAR
+}
+
+// Trade statistics by market
+model MarketStats {
+  id          String   @id @default(cuid())
+  marketId    String   @unique
+  totalTrades Int      @default(0)
+  totalVolume Float    @default(0)
+  lastTradeAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  market      Market   @relation(fields: [marketId], references: [id])
+
+  @@map("market_stats")
+}
+
+// Trader statistics
+model TraderStats {
+  id              String   @id @default(cuid())
+  traderAddress   String   @unique
+  totalTrades     Int      @default(0)
+  totalVolume     Float    @default(0)
+  winrate         Float?
+  totalPnl        Float?
+  lastTradeAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("trader_stats")
 }

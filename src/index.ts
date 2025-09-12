@@ -144,7 +144,8 @@ class PolymarketListener {
           makerAssetId: bigint,
           takerAssetId: bigint,
           makerAmountFilled: bigint,
-          takerAmountFilled: bigint
+          takerAmountFilled: bigint,
+          event: any
         ) => {
           this.handleOrdersMatched(
             "Main Exchange",
@@ -153,7 +154,8 @@ class PolymarketListener {
             makerAssetId,
             takerAssetId,
             makerAmountFilled,
-            takerAmountFilled
+            takerAmountFilled,
+            event.transactionHash
           );
         }
       );
@@ -166,9 +168,19 @@ class PolymarketListener {
           makerAssetId: bigint,
           takerAssetId: bigint,
           makerAmountFilled: bigint,
-          takerAmountFilled: bigint
+          takerAmountFilled: bigint,
+          event: any
         ) => {
-          this.handleOrdersMatched("CTF Exchange", takerOrderHash, takerOrderMaker, makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
+          this.handleOrdersMatched(
+            "CTF Exchange", 
+            takerOrderHash, 
+            takerOrderMaker, 
+            makerAssetId, 
+            takerAssetId, 
+            makerAmountFilled, 
+            takerAmountFilled,
+            event.transactionHash
+          );
         }
       );
 
@@ -186,7 +198,8 @@ class PolymarketListener {
     makerAssetId: bigint,
     takerAssetId: bigint,
     makerAmountFilled: bigint,
-    takerAmountFilled: bigint
+    takerAmountFilled: bigint,
+    transactionHash: string
   ): Promise<void> {
     try {
       // Create unique trade identifier to avoid duplicates
@@ -209,8 +222,8 @@ class PolymarketListener {
 
       // Check both Freshies and Pro modules
       const [isFreshie, isPro] = await Promise.all([
-        this.freshiesModule.checkAndNotifyFreshie(takerOrderMaker, tradeAnalysis, exchangeType, "Taker"),
-        this.proModule.checkAndNotifyPro(takerOrderMaker, tradeAnalysis, exchangeType, "Taker")
+        this.freshiesModule.checkAndNotifyFreshie(takerOrderMaker, tradeAnalysis, exchangeType, "Taker", transactionHash),
+        this.proModule.checkAndNotifyPro(takerOrderMaker, tradeAnalysis, exchangeType, "Taker", transactionHash)
       ]);
 
       if (isFreshie || isPro) {

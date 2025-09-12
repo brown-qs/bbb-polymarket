@@ -13,24 +13,16 @@ import {
   WinrateResult,
   ApiError,
 } from "../types";
-import { DatabaseService } from "../services/DatabaseService";
-
-interface TopProfitsData {
-  topProfits: string[];
-  lastUpdated: string;
-  description: string;
-}
+import { DatabaseService, TradeData, TopProfitTraderData, AlertType } from "../services/DatabaseService";
 
 export class ProModule {
   private readonly config: Config;
   private readonly telegramBot: TelegramBot | null;
-  private readonly topProfitsData: TopProfitsData;
   private readonly databaseService: DatabaseService;
 
   constructor(config: Config, telegramBot: TelegramBot | null) {
     this.config = config;
     this.telegramBot = telegramBot;
-    this.topProfitsData = this.loadTopProfitsData();
     this.databaseService = new DatabaseService();
   }
 
@@ -38,14 +30,15 @@ export class ProModule {
     traderAddress: string,
     tradeAnalysis: TradeAnalysis,
     exchangeType: ExchangeType,
-    traderRole: TraderRole
+    traderRole: TraderRole,
+    transactionHash: string
   ): Promise<boolean> {
     try {
       console.log(`🔍 [Pro] Checking trader: ${traderAddress} (${traderRole})`);
 
       // Check if trader is in topProfits list
-      const rank = this.getTopProfitRank(traderAddress);
-      const isTopProfit = rank !== null;
+      const topProfitTrader = await this.databaseService.getTopProfitTrader(traderAddress);
+      const isTopProfit = topProfitTrader !== null;
       
       let winrate: number = 0;
       let meetsWinrateCriteria = false;
@@ -62,8 +55,8 @@ export class ProModule {
       // Pro criteria: either in topProfits OR (USDC >= $1000 AND winrate >= 70%)
       if (isTopProfit || meetsWinrateCriteria) {
         console.log(`💎 [Pro] PRO TRADER DETECTED! ${traderAddress}`);
-        if (isTopProfit && rank) {
-          console.log(`   ✅ In top profits list (rank ${rank})`);
+        if (isTopProfit && topProfitTrader) {
+          console.log(`   ✅ In top profits list (rank ${topProfitTrader.rank})`);
         } else {
           console.log(`   ✅ Meets winrate criteria: $${tradeAnalysis.usdcAmount} USDC, ${winrate}% winrate`);
         }
@@ -75,16 +68,16 @@ export class ProModule {
         // Calculate odds: (USDT amount / Token amount) * 100
         const odds = Math.round((tradeAnalysis.usdcAmount / tradeAnalysis.tokenAmount) * 100);
 
-        // Get trade count for this question
-        const tradeCount = await this.databaseService.incrementTradeCount(marketInfo.question);
+        // Get trade count for this market
+        const tradeCount = await this.databaseService.getTradeCountByMarket(marketInfo.question) + 1;
 
         // Get total PnL for the trader
         let totalPnl: number | undefined;
-        if (!isTopProfit) {
-          // For rate pro traders, get their PnL
-          totalPnl = await this.getTraderPnl(traderAddress);
+        if (isTopProfit && topProfitTrader) {
+          // For top profit traders, use their PnL from database
+          totalPnl = topProfitTrader.totalPnl;
         } else {
-          // For top profit traders, get their PnL from the top profits data
+          // For rate pro traders, get their PnL from API
           totalPnl = await this.getTraderPnl(traderAddress);
         }
 
@@ -103,8 +96,35 @@ export class ProModule {
           isTopProfit,
           totalPnl,
           tradeCount,
-          ...(rank && { rank }),
+          transactionHash,
+          ...(topProfitTrader && { rank: topProfitTrader.rank }),
         };
+
+        // Store trade in database
+        const tradeData: TradeData = {
+          transactionHash,
+          traderAddress,
+          usdcAmount: tradeAnalysis.usdcAmount,
+          tokenAmount: tradeAnalysis.tokenAmount,
+          odds,
+          isBuy: tradeAnalysis.isBuy,
+          exchangeType,
+          traderRole,
+          assetId: tradeAnalysis.assetId,
+          marketQuestion: marketInfo.question,
+          marketUrl: marketInfo.url,
+          alertType: isTopProfit ? AlertType.TOP_PROFIT : AlertType.HIGH_WINRATE,
+        };
+
+        await this.databaseService.createTrade(tradeData);
+
+        // Update trader stats with winrate and PnL
+        if (winrate > 0) {
+          await this.databaseService.updateTraderWinrate(traderAddress, winrate);
+        }
+        if (totalPnl !== undefined) {
+          await this.databaseService.updateTraderPnl(traderAddress, totalPnl);
+        }
 
         await this.sendTelegramNotification(notificationData);
         return true;
@@ -118,27 +138,6 @@ export class ProModule {
     }
   }
 
-  private getTopProfitRank(traderAddress: string): number | null {
-    const index = this.topProfitsData.topProfits.findIndex(
-      address => address.toLowerCase() === traderAddress.toLowerCase()
-    );
-    return index !== -1 ? index + 1 : null; // rank = index + 1
-  }
-
-  private loadTopProfitsData(): TopProfitsData {
-    try {
-      const dataPath = path.join(__dirname, "../data/topProfits.json");
-      const data = fs.readFileSync(dataPath, "utf8");
-      return JSON.parse(data);
-    } catch (error) {
-      console.warn("⚠️ [Pro] Could not load topProfits data, using empty list:", error);
-      return {
-        topProfits: [],
-        lastUpdated: new Date().toISOString(),
-        description: "Empty list due to loading error",
-      };
-    }
-  }
 
   private async calculateWinrate(traderAddress: string): Promise<WinrateResult> {
     try {
@@ -261,8 +260,8 @@ export class ProModule {
       // Get counter prefix
       const counterPrefix = data.tradeCount === 1 ? "⭐️" : `[${data.tradeCount}]`;
       
-      // Create USDC amount with PolygonScan link (we'll need transaction hash for this)
-      const usdcAmountText = `[${Math.floor(data.usdcAmount)} USDC](https://polygonscan.com/tx/0x)`;
+      // Create USDC amount with PolygonScan link
+      const usdcAmountText = `[${Math.floor(data.usdcAmount)} USDC](https://polygonscan.com/tx/${data.transactionHash})`;
       
       // Create PnL and Winrate text with Polymarket profile link
       let pnlWinrateText = "";

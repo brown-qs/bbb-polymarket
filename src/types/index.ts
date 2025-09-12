@@ -70,7 +70,7 @@ export interface ProNotificationData {
   readonly rank?: number | undefined;
   readonly totalPnl?: number | undefined;
   readonly tradeCount: number;
-  readonly transactionHash?: string;
+  readonly transactionHash: string;
 }
 
 // Closed position data from Polymarket API
