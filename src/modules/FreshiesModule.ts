@@ -10,6 +10,7 @@ import {
   PolymarketApiResponse,
   ApiError,
 } from "../types";
+import { escapeMarkdownV2, escapeUrlForMarkdownV2 } from "../utils/markdownUtils";
 
 export class FreshiesModule {
   private readonly config: Config;
@@ -132,18 +133,18 @@ export class FreshiesModule {
       let message: string;
 
       // Escape special characters for MarkdownV2
-      const escapedMarketName = data.marketName.replace(/[_*[\]()~`>#+=|{}.!-]/g, '\\$&');
-      const escapedMarketUrl = data.marketUrl.replace(/[()]/g, '\\$&');
+      const escapedMarketName = escapeMarkdownV2(data.marketName);
+      const escapedMarketUrl = escapeUrlForMarkdownV2(data.marketUrl);
       const usdcAmount = Math.floor(data.usdcAmount);
 
       if (data.isBuy) {
         // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
         message = `${emoji} [${escapedMarketName}](${escapedMarketUrl})
-${data.odds}% \\| ${usdcAmount} USDC`;
+${data.odds}% | ${usdcAmount} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
         message = `${emoji} [${escapedMarketName}](${escapedMarketUrl})
-${data.odds}% \\| ${usdcAmount} USDC`;
+${data.odds}% | ${usdcAmount} USDC`;
       }
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_FRESHIE_CHAT_ID, message, {
