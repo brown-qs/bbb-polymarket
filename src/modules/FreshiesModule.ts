@@ -10,7 +10,7 @@ import {
   PolymarketApiResponse,
   ApiError,
 } from "../types";
-import { escapeMarkdownV2Message } from "../utils/markdownUtils";
+import { escapeMarkdownV2 } from "../utils/markdownUtils";
 
 export class FreshiesModule {
   private readonly config: Config;
@@ -136,16 +136,13 @@ export class FreshiesModule {
 
       if (data.isBuy) {
         // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
-        message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${usdcAmount} USDC`;
+        message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
+${escapeMarkdownV2(data.odds.toString())}% | ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
-        message = `${emoji} [${data.marketName}](${data.marketUrl})
-${data.odds}% | ${usdcAmount} USDC`;
+        message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
+${escapeMarkdownV2(data.odds.toString())}% | ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
       }
-
-      // Escape the entire message at once, preserving link syntax
-      message = escapeMarkdownV2Message(message);
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_FRESHIE_CHAT_ID, message, {
         parse_mode: "MarkdownV2",
