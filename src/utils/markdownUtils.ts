@@ -23,25 +23,28 @@ export function escapeMarkdownV2(text: string): string {
 export function escapeMarkdownV2Message(message: string): string {
   if (!message) return message;
 
-  // First, protect only the URLs in links by temporarily replacing them
+  // Split message into parts: raw text and link syntax [text](url)
   const linkRegex = /\[([^\]]*)\]\(([^)]*)\)/g;
-  const protectedUrls: string[] = [];
-  let protectedMessage = message.replace(linkRegex, (match, text, url) => {
-    const index = protectedUrls.length;
-    protectedUrls.push(url);
-    return `[${text}](URLPLACEHOLDER${index}URLPLACEHOLDER)`;
-  });
+  const parts: string[] = [];
+  let lastIndex = 0;
+  let match;
 
-  // Escape all special characters in the protected message
-  const escapedMessage = escapeMarkdownV2(protectedMessage);
+  while ((match = linkRegex.exec(message)) !== null) {
+    // Add raw text before the link
+    if (match.index > lastIndex) {
+      parts.push(escapeMarkdownV2(message.slice(lastIndex, match.index)));
+    }
+    // Add the link syntax without escaping
+    parts.push(match[0]);
+    lastIndex = match.index + match[0].length;
+  }
 
-  // Restore the original URLs (which should not be escaped)
-  let finalMessage = escapedMessage;
-  protectedUrls.forEach((url, index) => {
-    finalMessage = finalMessage.replace(`URLPLACEHOLDER${index}URLPLACEHOLDER`, url);
-  });
+  // Add remaining raw text
+  if (lastIndex < message.length) {
+    parts.push(escapeMarkdownV2(message.slice(lastIndex)));
+  }
 
-  return finalMessage;
+  return parts.join('');
 }
 
 
