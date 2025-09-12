@@ -14,7 +14,7 @@ import {
   ApiError,
 } from "../types";
 import { DatabaseService, TradeData, TopProfitTraderData, AlertType } from "../services/DatabaseService";
-import { escapeMarkdownV2, escapeUrlForMarkdownV2, escapeNumberForMarkdownV2 } from "../utils/markdownUtils";
+import { escapeMarkdownV2Message } from "../utils/markdownUtils";
 
 export class ProModule {
   private readonly config: Config;
@@ -258,39 +258,38 @@ export class ProModule {
         prefix = "🎖️ ";
       }
 
-      // Get counter prefix (escape brackets for MarkdownV2)
-      const counterPrefix = data.tradeCount === 1 ? "⭐️" : escapeMarkdownV2(`[${data.tradeCount}]`);
+      // Get counter prefix
+      const counterPrefix = data.tradeCount === 1 ? "⭐️" : `[${data.tradeCount}]`;
       
       // Create USDC amount with PolygonScan link
       const usdcAmount = Math.floor(data.usdcAmount);
-      const usdcAmountText = `[${usdcAmount} USDC](${escapeUrlForMarkdownV2(`https://polygonscan.com/tx/${data.transactionHash}`)})`;
+      const usdcAmountText = `[${usdcAmount} USDC](https://polygonscan.com/tx/${data.transactionHash})`;
       
       // Create PnL and Winrate text with Polymarket profile link
       let pnlWinrateText = "";
       if (data.isTopProfit && data.totalPnl !== undefined) {
         // Top profit trader - only show PnL
-        const pnl = escapeNumberForMarkdownV2(data.totalPnl);
-        pnlWinrateText = `[$${pnl} PnL](${escapeUrlForMarkdownV2(`https://polymarket.com/${data.traderAddress}`)})`;
+        const pnl = data.totalPnl.toLocaleString();
+        pnlWinrateText = `[$${pnl} PnL](https://polymarket.com/${data.traderAddress})`;
       } else if (data.winrate !== undefined && data.totalPnl !== undefined) {
         // Rate pro trader - show both PnL and winrate
-        const pnl = escapeNumberForMarkdownV2(data.totalPnl);
+        const pnl = data.totalPnl.toLocaleString();
         const winrate = data.winrate.toFixed(1);
-        pnlWinrateText = `[$${pnl} PnL | ${winrate}% WR](${escapeUrlForMarkdownV2(`https://polymarket.com/${data.traderAddress}`)})`;
+        pnlWinrateText = `[$${pnl} PnL | ${winrate}% WR](https://polymarket.com/${data.traderAddress})`;
       }
-
-      // Escape special characters for MarkdownV2
-      const escapedMarketName = escapeMarkdownV2(data.marketName);
-      const escapedMarketUrl = escapeUrlForMarkdownV2(data.marketUrl);
 
       if (data.isBuy) {
         // Buy format: counter prefix prefix 🟢 [Market Name](url) Odds | USDC | PnL | Winrate
-        message = `${counterPrefix} ${prefix}${emoji} [${escapedMarketName}](${escapedMarketUrl})
+        message = `${counterPrefix} ${prefix}${emoji} [${data.marketName}](${data.marketUrl})
 ${data.odds}% | ${usdcAmountText} | ${pnlWinrateText}`;
       } else {
         // Sell format: counter prefix prefix 🔴 [Market Name](url) Odds | USDC | PnL | Winrate
-        message = `${counterPrefix} ${prefix}${emoji} [${escapedMarketName}](${escapedMarketUrl})
+        message = `${counterPrefix} ${prefix}${emoji} [${data.marketName}](${data.marketUrl})
 ${data.odds}% | ${usdcAmountText} | ${pnlWinrateText}`;
       }
+
+      // Escape the entire message at once, preserving link syntax
+      message = escapeMarkdownV2Message(message);
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_PRO_CHAT_ID, message, {
         parse_mode: "MarkdownV2",

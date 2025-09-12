@@ -147,7 +147,6 @@ class PolymarketListener {
           takerAmountFilled: bigint,
           event: ContractEventPayload
         ) => {
-          console.log({event}, "exchange event");
           this.handleOrdersMatched(
             "Main Exchange",
             takerOrderHash,

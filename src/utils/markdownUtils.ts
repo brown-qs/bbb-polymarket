@@ -16,22 +16,33 @@ export function escapeMarkdownV2(text: string): string {
 }
 
 /**
- * Escapes URLs for MarkdownV2 (specifically dots in domain names)
- * @param url - The URL to escape
- * @returns The escaped URL safe for MarkdownV2
+ * Escapes a complete MarkdownV2 message, preserving link syntax
+ * @param message - The complete message to escape
+ * @returns The escaped message safe for MarkdownV2
  */
-export function escapeUrlForMarkdownV2(url: string): string {
-  if (!url) return url;
-  
-  // Escape dots in URLs for MarkdownV2
-  return url.replace(/\./g, '\\.');
+export function escapeMarkdownV2Message(message: string): string {
+  if (!message) return message;
+
+  // First, protect MarkdownV2 link syntax by temporarily replacing it
+  const linkRegex = /\[([^\]]*)\]\(([^)]*)\)/g;
+  const protectedLinks: string[] = [];
+  let protectedMessage = message.replace(linkRegex, (match, text, url) => {
+    const index = protectedLinks.length;
+    protectedLinks.push(match);
+    return `__LINK_${index}__`;
+  });
+
+  // Escape all special characters in the protected message
+  const escapedMessage = escapeMarkdownV2(protectedMessage);
+
+  // Restore the original link syntax (which should not be escaped)
+  let finalMessage = escapedMessage;
+  protectedLinks.forEach((link, index) => {
+    finalMessage = finalMessage.replace(`__LINK_${index}__`, link);
+  });
+
+  return finalMessage;
 }
 
-/**
- * Escapes numbers with commas for MarkdownV2
- * @param number - The number to escape
- * @returns The escaped number safe for MarkdownV2
- */
-export function escapeNumberForMarkdownV2(number: number): string {
-  return number.toLocaleString().replace(/,/g, '\\,');
-}
+
+
