@@ -153,12 +153,13 @@ export class ProModule {
       // Fetch closed positions with early exit optimization
       while (hasMore) {
         const response: AxiosResponse<ClosedPosition[]> = await axios.get(
-          `${this.config.POLYMARKET_DATA_API_URL}/closed-positions`,
+          `${this.config.POLYMARKET_DATA_API_URL}/positions`,
           {
             params: {
               user: traderAddress,
               limit,
               offset,
+              sortBy: "PRICE",
             },
             timeout: 15000,
           }
