@@ -35,7 +35,7 @@ export class ProModule {
     transactionHash: string
   ): Promise<boolean> {
     try {
-      console.log(`🔍 [Pro] Checking trader: ${traderAddress} (${traderRole})`);
+      // console.log(`🔍 [Pro] Checking trader: ${traderAddress} (${traderRole})`);
 
       // Check if trader is in topProfits list
       const topProfitTrader = await this.databaseService.getTopProfitTrader(traderAddress);
@@ -130,7 +130,7 @@ export class ProModule {
         await this.sendTelegramNotification(notificationData);
         return true;
       } else {
-        console.log(`👤 [Pro] Regular trader: ${traderAddress} (not meeting pro criteria)`);
+        // console.log(`👤 [Pro] Regular trader: ${traderAddress} (not meeting pro criteria)`);
         return false;
       }
     } catch (error) {
@@ -160,6 +160,7 @@ export class ProModule {
               limit,
               offset,
               sortBy: "PRICE",
+              sortDirection: "DESC",
             },
             timeout: 15000,
           }

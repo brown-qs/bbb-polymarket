@@ -29,11 +29,9 @@ export class FreshiesModule {
     transactionHash: string
   ): Promise<boolean> {
     try {
-      console.log(`🔍 [Freshies] Checking trader: ${traderAddress} (${traderRole})`);
 
       // Check if this is a large trade first (only Freshies module checks this)
       if (!tradeAnalysis.isLargeTrade) {
-        console.log(`💸 [Freshies] Trade amount: $${tradeAnalysis.usdcAmount} USDC (below threshold)`);
         return false;
       }
 

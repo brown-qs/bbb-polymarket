@@ -209,16 +209,8 @@ class PolymarketListener {
       }
       this.processedTrades.add(tradeId);
 
-      console.log(`\n🔔 New OrdersMatched event from ${exchangeType}`);
-      console.log(`   Taker Order Hash: ${takerOrderHash}`);
-      console.log(`   Taker Order Maker: ${takerOrderMaker}`);
-      console.log(`   Maker Asset ID: ${makerAssetId.toString()}`);
-      console.log(`   Taker Asset ID: ${takerAssetId.toString()}`);
-
       // Analyze the trade
       const tradeAnalysis = this.analyzeTrade(makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
-
-      console.log(`💰 Trade detected: $${tradeAnalysis.usdcAmount} USDC`);
 
       // Check both Freshies and Pro modules
       const [isFreshie, isPro] = await Promise.all([
