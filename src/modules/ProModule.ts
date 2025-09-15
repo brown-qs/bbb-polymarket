@@ -144,72 +144,190 @@ export class ProModule {
     try {
       console.log(`📊 [Pro] Calculating winrate for ${traderAddress}...`);
       
-      let winCount = 0;
-      let lossCount = 0;
-      let offset = 0;
-      const limit = 500; // API limit
-      let hasMore = true;
+      let totalWins = 0;
+      let totalLosses = 0;
 
-      // Fetch closed positions with early exit optimization
-      while (hasMore) {
-        const response: AxiosResponse<ClosedPosition[]> = await axios.get(
-          `${this.config.POLYMARKET_DATA_API_URL}/positions`,
-          {
-            params: {
-              user: traderAddress,
-              limit,
-              offset,
-              sortBy: "PRICE",
-              sortDirection: "DESC",
-            },
-            timeout: 15000,
-          }
+      // Phase 1: Count wins from /positions (limit 500, sortBy Price DESC)
+      console.log(`📊 [Pro] Phase 1: Counting wins from /positions...`);
+      const positionsResult = await this.countWinsFromEndpoint(
+        traderAddress, 
+        'positions', 
+        500, 
+        'PRICE', 
+        'DESC'
+      );
+      totalWins += positionsResult.wins;
+      const positionsOffset = positionsResult.offset;
+
+      // Phase 2: Count wins from /closed-positions (limit 25, sortBy Price DESC)
+      console.log(`📊 [Pro] Phase 2: Counting wins from /closed-positions...`);
+      const closedPositionsResult = await this.countWinsFromEndpoint(
+        traderAddress, 
+        'closed-positions', 
+        25, 
+        'PRICE', 
+        'DESC'
+      );
+      totalWins += closedPositionsResult.wins;
+      const closedPositionsOffset = closedPositionsResult.offset;
+
+      console.log(`📊 [Pro] Total wins counted: ${totalWins}`);
+
+      // Phase 3: Count losses from /positions (continue from saved offset)
+      console.log(`📊 [Pro] Phase 3: Counting losses from /positions...`);
+      const positionsLosses = await this.countLossesFromEndpoint(
+        traderAddress,
+        'positions',
+        500,
+        'PRICE',
+        'DESC',
+        positionsOffset,
+        totalWins
+      );
+      totalLosses += positionsLosses.losses;
+
+      // Phase 4: If still valid for 70%, continue with /closed-positions
+      if (this.isStillValidFor70Percent(totalWins, totalLosses)) {
+        console.log(`📊 [Pro] Phase 4: Counting losses from /closed-positions...`);
+        const closedPositionsLosses = await this.countLossesFromEndpoint(
+          traderAddress,
+          'closed-positions',
+          25,
+          'PRICE',
+          'DESC',
+          closedPositionsOffset,
+          totalWins
         );
-
-        const positions = response.data;
-        
-        // Process positions in this batch
-        for (const position of positions) {
-          if (position.curPrice === 1) {
-            // Win record
-            winCount++;
-          }
-          if (position.curPrice === 0) {
-            // Loss record - we're now in the loss section
-            lossCount++;
-          }
-        }
-        // Early exit: if losses exceed win/7*3 (70% threshold), we can stop
-        // win/7*3 = win * 3/7 = win * 0.428... ≈ win * 0.43
-        // If losses > win * 0.43, then winrate < 70%
-        if (lossCount > winCount * 0.43) {
-          console.log(`📊 [Pro] Early exit: losses (${lossCount}) exceed 70% threshold for wins (${winCount})`);
-          break;
-        }
-
-        // Check if we have more data and haven't hit early exit
-        hasMore = positions.length === limit;
-        offset += limit;
-
-        console.log(`📊 [Pro] Fetched ${positions.length} positions (wins: ${winCount}, losses: ${lossCount})`);
+        totalLosses += closedPositionsLosses.losses;
       }
 
-      const totalTrades = winCount + lossCount;
-      const winrate = totalTrades > 0 ? (winCount / totalTrades) * 100 : 0;
+      const totalTrades = totalWins + totalLosses;
+      const winrate = totalTrades > 0 ? (totalWins / totalTrades) * 100 : 0;
 
-      console.log(`📊 [Pro] Winrate calculation: ${winCount}/${totalTrades} = ${winrate.toFixed(2)}%`);
+      console.log(`📊 [Pro] Winrate calculation: ${totalWins}/${totalTrades} = ${winrate.toFixed(2)}%`);
 
       return {
         totalTrades,
-        successfulTrades: winCount,
+        successfulTrades: totalWins,
         winrate,
       };
     } catch (error) {
       if (axios.isAxiosError(error)) {
-        throw new ApiError(`Failed to fetch closed positions for ${traderAddress}: ${error.message}`, error.response?.status);
+        throw new ApiError(`Failed to fetch positions for ${traderAddress}: ${error.message}`, error.response?.status);
       }
       throw new ApiError(`Unexpected error calculating winrate for ${traderAddress}`);
     }
+  }
+
+  private async countWinsFromEndpoint(
+    traderAddress: string,
+    endpoint: 'positions' | 'closed-positions',
+    limit: number,
+    sortBy: string,
+    sortDirection: string
+  ): Promise<{ wins: number; offset: number }> {
+    let wins = 0;
+    let offset = 0;
+    let hasMore = true;
+
+    while (hasMore) {
+      const response: AxiosResponse<ClosedPosition[]> = await axios.get(
+        `${this.config.POLYMARKET_DATA_API_URL}/${endpoint}`,
+        {
+          params: {
+            user: traderAddress,
+            limit,
+            offset,
+            sortBy,
+            sortDirection,
+          },
+          timeout: 15000,
+        }
+      );
+
+      const positions = response.data;
+      
+      // Count wins until we hit a loss
+      for (const position of positions) {
+        if (position.curPrice === 1) {
+          wins++;
+        } else {
+          // Hit a loss, stop counting wins
+          hasMore = false;
+          break;
+        }
+      }
+
+      // If we didn't hit a loss, continue pagination
+      if (hasMore) {
+        hasMore = positions.length === limit;
+        offset += limit;
+      }
+
+      console.log(`📊 [Pro] ${endpoint}: ${wins} wins, offset: ${offset}`);
+    }
+
+    return { wins, offset };
+  }
+
+  private async countLossesFromEndpoint(
+    traderAddress: string,
+    endpoint: 'positions' | 'closed-positions',
+    limit: number,
+    sortBy: string,
+    sortDirection: string,
+    startOffset: number,
+    totalWins: number
+  ): Promise<{ losses: number }> {
+    let losses = 0;
+    let offset = startOffset;
+    let hasMore = true;
+
+    while (hasMore) {
+      const response: AxiosResponse<ClosedPosition[]> = await axios.get(
+        `${this.config.POLYMARKET_DATA_API_URL}/${endpoint}`,
+        {
+          params: {
+            user: traderAddress,
+            limit,
+            offset,
+            sortBy,
+            sortDirection,
+          },
+          timeout: 15000,
+        }
+      );
+
+      const positions = response.data;
+      
+      // Count losses
+      for (const position of positions) {
+        if (position.curPrice === 0) {
+          losses++;
+        }
+      }
+
+      // Early exit: if losses exceed 70% threshold, we can stop
+      // If losses > totalWins * 0.43, then winrate < 70%
+      if (losses > totalWins * 0.43) {
+        console.log(`📊 [Pro] Early exit from ${endpoint}: losses (${losses}) exceed 70% threshold for wins (${totalWins})`);
+        break;
+      }
+
+      // Check if we have more data and haven't hit early exit
+      hasMore = positions.length === limit;
+      offset += limit;
+
+      console.log(`📊 [Pro] ${endpoint} losses: ${losses}, offset: ${offset}`);
+    }
+
+    return { losses };
+  }
+
+  private isStillValidFor70Percent(wins: number, losses: number): boolean {
+    // Check if we can still achieve 70% winrate
+    // If losses > wins * 0.43, then winrate < 70%
+    return losses <= wins * 0.43;
   }
 
   private async getMarketInfo(assetId: string): Promise<MarketInfo | null> {

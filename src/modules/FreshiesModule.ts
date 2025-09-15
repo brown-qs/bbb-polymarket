@@ -41,8 +41,8 @@ export class FreshiesModule {
 
       if (marketCount < this.config.MAX_MARKET_PARTICIPATIONS) {
         console.log(`👶 [Freshies] FRESHIE DETECTED! ${traderAddress} has only ${marketCount} market participations`);
-
         // Get market information
+        console.log(`🔍 [Freshies] Getting market info for ${tradeAnalysis.assetId}`);
         const marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
         if (!marketInfo) return false;
 
@@ -135,11 +135,11 @@ export class FreshiesModule {
       if (data.isBuy) {
         // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
         message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
-${escapeMarkdownV2(data.odds.toString())}% | ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
+${escapeMarkdownV2(data.odds.toString())}% \\| ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
       } else {
         // Sell format: 🔴 Market Name Odds at time of ping | Sell size
         message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
-${escapeMarkdownV2(data.odds.toString())}% | ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
+${escapeMarkdownV2(data.odds.toString())}% \\| ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
       }
 
       await this.telegramBot.sendMessage(this.config.TELEGRAM_FRESHIE_CHAT_ID, message, {
