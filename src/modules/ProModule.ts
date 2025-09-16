@@ -54,6 +54,31 @@ export class ProModule {
       }
 
       // Pro criteria: either in topProfits OR (USDC >= $1000 AND winrate >= 70%)
+      // For top 100 traders, only alert for $50+ bets and limit to one alert per market
+        // Get market information (if not already retrieved for top 100 traders)
+        let marketInfo: MarketInfo | null = null;
+      if (isTopProfit) {
+        if (tradeAnalysis.usdcAmount < 50) {
+          console.log(`👤 [Pro] Top profit trader ${traderAddress} bet too small: $${tradeAnalysis.usdcAmount} (min $50)`);
+          return false;
+        }
+
+        // Get market information first to check for duplicate alerts
+        marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
+        if (!marketInfo) return false;
+
+        // Check if this top 100 trader has already been alerted for this market
+        const alreadyAlerted = await this.databaseService.hasTop100TraderBeenAlertedForMarket(
+          traderAddress, 
+          marketInfo.question
+        );
+        
+        if (alreadyAlerted) {
+          console.log(`👤 [Pro] Top profit trader ${traderAddress} already alerted for market: ${marketInfo.question}`);
+          return false;
+        }
+      }
+
       if (isTopProfit || meetsWinrateCriteria) {
         console.log(`💎 [Pro] PRO TRADER DETECTED! ${traderAddress}`);
         if (isTopProfit && topProfitTrader) {
@@ -62,9 +87,12 @@ export class ProModule {
           console.log(`   ✅ Meets winrate criteria: $${tradeAnalysis.usdcAmount} USDC, ${winrate}% winrate`);
         }
 
-        // Get market information
-        const marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
-        if (!marketInfo) return false;
+        if (!marketInfo) {
+          // Get market information for high winrate traders
+          marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
+          if (!marketInfo) return false;
+        }
+        // For top 100 traders, marketInfo is already retrieved above
 
         // Calculate odds: (USDT amount / Token amount) * 100
         const odds = Math.round((tradeAnalysis.usdcAmount / tradeAnalysis.tokenAmount) * 100);

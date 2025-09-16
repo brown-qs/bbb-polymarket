@@ -253,6 +253,26 @@ export class DatabaseService {
     }
   }
 
+  // Check if top 100 trader has already been alerted for this market
+  async hasTop100TraderBeenAlertedForMarket(traderAddress: string, marketQuestion: string): Promise<boolean> {
+    try {
+      const existingTrade = await this.prisma.trade.findFirst({
+        where: {
+          traderAddress: traderAddress.toLowerCase(),
+          alertType: AlertType.TOP_PROFIT,
+          market: {
+            question: marketQuestion
+          }
+        }
+      });
+      
+      return existingTrade !== null;
+    } catch (error) {
+      console.error('❌ [Database] Error checking top 100 trader alert:', error);
+      return false; // If error, allow the alert to proceed
+    }
+  }
+
   async disconnect(): Promise<void> {
     await this.prisma.$disconnect();
   }
