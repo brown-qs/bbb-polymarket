@@ -56,25 +56,20 @@ export class ProModule {
       // Pro criteria: either in topProfits OR (USDC >= $1000 AND winrate >= 70%)
       // For top 100 traders, only alert for $50+ bets and limit to one alert per market
         // Get market information (if not already retrieved for top 100 traders)
-        let marketInfo: MarketInfo | null = null;
       if (isTopProfit) {
         if (tradeAnalysis.usdcAmount < 50) {
           console.log(`👤 [Pro] Top profit trader ${traderAddress} bet too small: $${tradeAnalysis.usdcAmount} (min $50)`);
           return false;
         }
 
-        // Get market information first to check for duplicate alerts
-        marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
-        if (!marketInfo) return false;
-
         // Check if this top 100 trader has already been alerted for this market
         const alreadyAlerted = await this.databaseService.hasTop100TraderBeenAlertedForMarket(
           traderAddress, 
-          marketInfo.question
+          tradeAnalysis.assetId
         );
         
         if (alreadyAlerted) {
-          console.log(`👤 [Pro] Top profit trader ${traderAddress} already alerted for market: ${marketInfo.question}`);
+          console.log(`👤 [Pro] Top profit trader ${traderAddress} already alerted for asset: ${tradeAnalysis.assetId}`);
           return false;
         }
       }
@@ -86,16 +81,19 @@ export class ProModule {
         } else {
           console.log(`   ✅ Meets winrate criteria: $${tradeAnalysis.usdcAmount} USDC, ${winrate}% winrate`);
         }
-
-        if (!marketInfo) {
           // Get market information for high winrate traders
-          marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
-          if (!marketInfo) return false;
-        }
+        const marketInfo = await this.getMarketInfo(tradeAnalysis.assetId);
+        if (!marketInfo) return false;
         // For top 100 traders, marketInfo is already retrieved above
 
         // Calculate odds: (USDT amount / Token amount) * 100
         const odds = Math.round((tradeAnalysis.usdcAmount / tradeAnalysis.tokenAmount) * 100);
+
+        // Filter out bets with odds above 70%
+        if (odds > 70) {
+          console.log(`🚫 [Pro] Odds too high: ${odds}% (max 70%), filtering out trade from ${traderAddress}`);
+          return false;
+        }
 
         // Get trade count for this market
         const tradeCount = await this.databaseService.getTradeCountByMarket(marketInfo.question) + 1;
@@ -174,6 +172,7 @@ export class ProModule {
       
       let totalWins = 0;
       let totalLosses = 0;
+      const MAX_OFFSET = 10000;
 
       // Phase 1: Count wins from /positions (limit 500, sortBy Price DESC)
       console.log(`📊 [Pro] Phase 1: Counting wins from /positions...`);
@@ -182,7 +181,8 @@ export class ProModule {
         'positions', 
         500, 
         'PRICE', 
-        'DESC'
+        'DESC',
+        MAX_OFFSET
       );
       totalWins += positionsResult.wins;
       const positionsOffset = positionsResult.offset;
@@ -194,7 +194,8 @@ export class ProModule {
         'closed-positions', 
         25, 
         'PRICE', 
-        'DESC'
+        'DESC',
+        MAX_OFFSET
       );
       totalWins += closedPositionsResult.wins;
       const closedPositionsOffset = closedPositionsResult.offset;
@@ -210,7 +211,8 @@ export class ProModule {
         'PRICE',
         'DESC',
         positionsOffset,
-        totalWins
+        totalWins,
+        MAX_OFFSET
       );
       totalLosses += positionsLosses.losses;
 
@@ -224,7 +226,8 @@ export class ProModule {
           'PRICE',
           'DESC',
           closedPositionsOffset,
-          totalWins
+          totalWins,
+          MAX_OFFSET
         );
         totalLosses += closedPositionsLosses.losses;
       }
@@ -252,13 +255,14 @@ export class ProModule {
     endpoint: 'positions' | 'closed-positions',
     limit: number,
     sortBy: string,
-    sortDirection: string
+    sortDirection: string,
+    maxOffset: number
   ): Promise<{ wins: number; offset: number }> {
     let wins = 0;
     let offset = 0;
     let hasMore = true;
 
-    while (hasMore) {
+    while (hasMore && offset < maxOffset) {
       const response: AxiosResponse<ClosedPosition[]> = await axios.get(
         `${this.config.POLYMARKET_DATA_API_URL}/${endpoint}`,
         {
@@ -290,6 +294,12 @@ export class ProModule {
       if (hasMore) {
         hasMore = positions.length === limit;
         offset += limit;
+        
+        // Check if next offset would exceed maximum
+        if (offset >= maxOffset) {
+          console.log(`📊 [Pro] ${endpoint}: Reached maximum offset limit (${maxOffset}), stopping win counting`);
+          hasMore = false;
+        }
       }
 
       console.log(`📊 [Pro] ${endpoint}: ${wins} wins, offset: ${offset}`);
@@ -305,13 +315,14 @@ export class ProModule {
     sortBy: string,
     sortDirection: string,
     startOffset: number,
-    totalWins: number
+    totalWins: number,
+    maxOffset: number
   ): Promise<{ losses: number }> {
     let losses = 0;
     let offset = startOffset;
     let hasMore = true;
 
-    while (hasMore) {
+    while (hasMore && offset < maxOffset) {
       const response: AxiosResponse<ClosedPosition[]> = await axios.get(
         `${this.config.POLYMARKET_DATA_API_URL}/${endpoint}`,
         {
@@ -345,6 +356,12 @@ export class ProModule {
       // Check if we have more data and haven't hit early exit
       hasMore = positions.length === limit;
       offset += limit;
+      
+      // Check if next offset would exceed maximum
+      if (offset >= maxOffset) {
+        console.log(`📊 [Pro] ${endpoint}: Reached maximum offset limit (${maxOffset}), stopping loss counting`);
+        hasMore = false;
+      }
 
       console.log(`📊 [Pro] ${endpoint} losses: ${losses}, offset: ${offset}`);
     }

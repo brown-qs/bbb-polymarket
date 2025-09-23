@@ -254,14 +254,18 @@ export class DatabaseService {
   }
 
   // Check if top 100 trader has already been alerted for this market
-  async hasTop100TraderBeenAlertedForMarket(traderAddress: string, marketQuestion: string): Promise<boolean> {
+  async hasTop100TraderBeenAlertedForMarket(traderAddress: string, assetId: string): Promise<boolean> {
     try {
+      // Calculate 10 minutes ago from now
+      const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+      
       const existingTrade = await this.prisma.trade.findFirst({
         where: {
-          traderAddress: traderAddress.toLowerCase(),
+          traderAddress: traderAddress,
           alertType: AlertType.TOP_PROFIT,
-          market: {
-            question: marketQuestion
+          assetId: assetId,
+          createdAt: {
+            gte: tenMinutesAgo // Only find trades created within the last 10 minutes
           }
         }
       });

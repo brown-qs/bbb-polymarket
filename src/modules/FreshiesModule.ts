@@ -49,6 +49,12 @@ export class FreshiesModule {
         // Calculate odds: (USDT amount / Token amount) * 100
         const odds = Math.round((tradeAnalysis.usdcAmount / tradeAnalysis.tokenAmount) * 100);
 
+        // Filter out bets with odds above 70%
+        if (odds > 70) {
+          console.log(`🚫 [Freshies] Odds too high: ${odds}% (max 70%), filtering out trade from ${traderAddress}`);
+          return false;
+        }
+
         const notificationData: TelegramNotificationData = {
           traderAddress,
           usdcAmount: tradeAnalysis.usdcAmount,
