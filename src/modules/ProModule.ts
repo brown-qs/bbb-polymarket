@@ -37,6 +37,12 @@ export class ProModule {
     try {
       // console.log(`🔍 [Pro] Checking trader: ${traderAddress} (${traderRole})`);
 
+      // Filter out bets below $900 for PM Pulse
+      if (tradeAnalysis.usdcAmount < 900) {
+        console.log(`🚫 [Pro] Bet too small for PM Pulse: $${tradeAnalysis.usdcAmount} (min $900)`);
+        return false;
+      }
+
       // Check if trader is in topProfits list
       const topProfitTrader = await this.databaseService.getTopProfitTrader(traderAddress);
       const isTopProfit = topProfitTrader !== null;
@@ -124,6 +130,7 @@ export class ProModule {
           totalPnl,
           tradeCount,
           transactionHash,
+          ...(marketInfo.outcomeText && { outcomeText: marketInfo.outcomeText }),
           ...(topProfitTrader && { rank: topProfitTrader.rank }),
         };
 
@@ -388,11 +395,14 @@ export class ProModule {
       if (response.data && response.data.length > 0) {
         const market = response.data[0];
         const event = market.events[0];
+        const outcomeIndex = JSON.parse(market.clobTokenIds).findIndex((id: string) => id === assetId);
+        const outcomeText = JSON.parse(market.outcomes)[outcomeIndex];
         if (!event) return null;
         return {
           id: market.id,
           question: market.question,
           url: `https://polymarket.com/event/${event.slug}`,
+          outcomeText
         };
       } else return null;
     } catch (error: any) {
@@ -443,13 +453,16 @@ export class ProModule {
         pnlWinrateText = `[${escapeMarkdownV2(`${pnl} PnL | ${winrate}% WR`)}](https://polymarket.com/${data.traderAddress})`;
       }
 
+      // Add outcome text in brackets if available
+      const outcomeText = data.outcomeText ? ` \\[${escapeMarkdownV2(data.outcomeText)}\\]` : '';
+
       if (data.isBuy) {
-        // Buy format: counter prefix prefix 🟢 [Market Name](url) Odds | USDC | PnL | Winrate
-        message = `${counterPrefix} ${prefix}${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
+        // Buy format: counter prefix prefix 🟢 [Market Name](url) [Outcome] Odds | USDC | PnL | Winrate
+        message = `${counterPrefix} ${prefix}${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})${outcomeText}
 ${escapeMarkdownV2(data.odds.toString())}% \\| ${usdcAmountText} \\| ${pnlWinrateText}`;
       } else {
-        // Sell format: counter prefix prefix 🔴 [Market Name](url) Odds | USDC | PnL | Winrate
-        message = `${counterPrefix} ${prefix}${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
+        // Sell format: counter prefix prefix 🔴 [Market Name](url) [Outcome] Odds | USDC | PnL | Winrate
+        message = `${counterPrefix} ${prefix}${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})${outcomeText}
 ${escapeMarkdownV2(data.odds.toString())}% \\| ${usdcAmountText} \\| ${pnlWinrateText}`;
       }
 

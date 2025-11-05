@@ -36,6 +36,7 @@ export interface MarketInfo {
   readonly id: string;
   readonly question: string;
   readonly url: string;
+  readonly outcomeText?: string;
 }
 
 // Telegram notification data
@@ -51,6 +52,7 @@ export interface TelegramNotificationData {
   readonly tradeSize: number;
   readonly isBuy: boolean;
   readonly assetId: string;
+  readonly outcomeText?: string;
 }
 
 // Pro module notification data
@@ -71,6 +73,7 @@ export interface ProNotificationData {
   readonly totalPnl?: number | undefined;
   readonly tradeCount: number;
   readonly transactionHash: string;
+  readonly outcomeText?: string;
 }
 
 // Closed position data from Polymarket API

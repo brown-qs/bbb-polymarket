@@ -67,6 +67,7 @@ export class FreshiesModule {
           tradeSize: tradeAnalysis.tokenAmount,
           isBuy: tradeAnalysis.isBuy,
           assetId: tradeAnalysis.assetId,
+          ...(marketInfo.outcomeText && { outcomeText: marketInfo.outcomeText }),
         };
 
         await this.sendTelegramNotification(notificationData);
@@ -110,11 +111,14 @@ export class FreshiesModule {
       if (response.data && response.data.length > 0) {
         const market = response.data[0];
         const event = market.events[0];
+        const outcomeIndex = JSON.parse(market.clobTokenIds).findIndex((id: string) => id === assetId);
+        const outcomeText = JSON.parse(market.outcomes)[outcomeIndex];
         if (!event) return null;
         return {
           id: market.id,
           question: market.question,
           url: `https://polymarket.com/event/${event.slug}`,
+          outcomeText
         };
       } else return null;
     } catch (error: any) {
@@ -138,13 +142,16 @@ export class FreshiesModule {
 
       const usdcAmount = Math.floor(data.usdcAmount);
 
+      // Add outcome text in brackets if available
+      const outcomeText = data.outcomeText ? ` \\[${escapeMarkdownV2(data.outcomeText)}\\]` : '';
+
       if (data.isBuy) {
-        // Buy format: 🟢 Market Name(hyperlink to pm) Odds at time of ping | Buy size
-        message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
+        // Buy format: 🟢 [Market Name](link) [Outcome] Odds at time of ping | Buy size
+        message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})${outcomeText}
 ${escapeMarkdownV2(data.odds.toString())}% \\| ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
       } else {
-        // Sell format: 🔴 Market Name Odds at time of ping | Sell size
-        message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})
+        // Sell format: 🔴 [Market Name](link) [Outcome] Odds at time of ping | Sell size
+        message = `${emoji} [${escapeMarkdownV2(data.marketName)}](${data.marketUrl})${outcomeText}
 ${escapeMarkdownV2(data.odds.toString())}% \\| ${escapeMarkdownV2(usdcAmount.toString())} USDC`;
       }
 
