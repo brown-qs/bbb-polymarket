@@ -45,6 +45,9 @@ class PolymarketListener {
   private processedTrades: Set<string>;
   private reconnectAttempts: number;
   private readonly maxReconnectAttempts: number = 10;
+  private heartbeatInterval?: NodeJS.Timeout;
+  private lastHeartbeat: number = Date.now();
+  private readonly heartbeatTimeout: number = 60000; // 60 seconds
 
   constructor() {
     // Use WebSocket provider for real-time event listening
@@ -91,6 +94,7 @@ class PolymarketListener {
     this.wsProvider.on("network", (network) => {
       console.log(`📡 Connected to network: ${network.name} (chainId=${network.chainId})`);
       this.reconnectAttempts = 0;
+      this.lastHeartbeat = Date.now();
     });
 
     // Fires on provider-level errors
@@ -98,6 +102,62 @@ class PolymarketListener {
       console.error("⚠️ Provider error:", err);
       this.handleReconnect();
     });
+
+    // Handle WebSocket close using the underlying WebSocket
+    const ws = (this.wsProvider as any).websocket;
+    if (ws && typeof ws.addEventListener === 'function') {
+      ws.addEventListener('close', (event: CloseEvent) => {
+        console.warn('WebSocket connection closed', { 
+          code: event.code, 
+          reason: event.reason,
+          wasClean: event.wasClean
+        });
+        this.handleReconnect();
+      });
+    }
+
+    // Start heartbeat monitoring
+    this.startHeartbeat();
+  }
+
+  private startHeartbeat(): void {
+    // Clear existing heartbeat if any
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+    }
+
+    // Check connection health every 30 seconds
+    this.heartbeatInterval = setInterval(async () => {
+      try {
+        const now = Date.now();
+        const timeSinceLastHeartbeat = now - this.lastHeartbeat;
+
+        // If no activity for too long, test the connection
+        if (timeSinceLastHeartbeat > this.heartbeatTimeout) {
+          console.warn('No WebSocket activity detected, testing connection...', {
+            timeSinceLastHeartbeat: timeSinceLastHeartbeat / 1000 + 's'
+          });
+
+          // Test connection by getting block number
+          if (this.wsProvider) {
+            try {
+              await this.wsProvider.getBlockNumber();
+              this.lastHeartbeat = Date.now();
+              console.log('WebSocket connection test successful');
+            } catch (error) {
+              console.error('WebSocket connection test failed', error);
+              this.handleReconnect();
+            }
+          }
+        } else {
+          // Connection is healthy, just update heartbeat
+          this.lastHeartbeat = Date.now();
+        }
+      } catch (error) {
+        console.error('Heartbeat check error', error);
+        this.handleReconnect();
+      }
+    }, 30000); // Check every 30 seconds
   }
 
   private async handleReconnect(): Promise<void> {
@@ -109,6 +169,12 @@ class PolymarketListener {
     const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000); // Exponential backoff, max 30s
 
     console.log(`🔄 Attempting to reconnect in ${delay / 1000}s... (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+
+    // Clear heartbeat
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      delete this.heartbeatInterval;
+    }
 
     setTimeout(async () => {
       try {
@@ -147,6 +213,7 @@ class PolymarketListener {
           takerAmountFilled: bigint,
           event: ContractEventPayload
         ) => {
+          this.lastHeartbeat = Date.now(); // Update heartbeat on event
           this.handleOrdersMatched(
             "Main Exchange",
             takerOrderHash,
@@ -171,6 +238,7 @@ class PolymarketListener {
           takerAmountFilled: bigint,
           event: ContractEventPayload
         ) => {
+          this.lastHeartbeat = Date.now(); // Update heartbeat on event
           this.handleOrdersMatched(
             "CTF Exchange", 
             takerOrderHash, 
