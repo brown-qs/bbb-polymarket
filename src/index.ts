@@ -18,6 +18,11 @@ import {
 import { FreshiesModule } from "./modules/FreshiesModule";
 import { ProModule } from "./modules/ProModule";
 
+// V1 contracts (pre-2026-04-28 migration). Still emit during the transition; listen to both.
+const V1_EXCHANGE_CONTRACT = "0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E";
+const V1_CTF_EXCHANGE_CONTRACT = "0xc5d563a36ae78145c45a50134d48a1215220f80a";
+const V1_ORDERS_MATCHED_ABI = require("./abi/exchange-v1.json");
+
 // Load environment variables
 dotenv.config();
 
@@ -43,11 +48,14 @@ class PolymarketListener {
   private readonly freshiesModule: FreshiesModule;
   private readonly proModule: ProModule;
   private processedTrades: Set<string>;
+  private processedTradesOrder: string[];
+  private readonly maxProcessedTrades: number = 20000;
   private reconnectAttempts: number;
   private readonly maxReconnectAttempts: number = 10;
   private heartbeatInterval?: NodeJS.Timeout;
   private lastHeartbeat: number = Date.now();
   private readonly heartbeatTimeout: number = 60000; // 60 seconds
+  private lastSeenBlock: number = 0;
 
   constructor() {
     // Use WebSocket provider for real-time event listening
@@ -61,6 +69,7 @@ class PolymarketListener {
     this.proModule = new ProModule(CONFIG, this.telegramBot);
     
     this.processedTrades = new Set<string>(); // To avoid duplicate processing
+    this.processedTradesOrder = [];
     this.reconnectAttempts = 0;
   }
 
@@ -72,8 +81,9 @@ class PolymarketListener {
     console.log(`📱 Telegram notifications: ${this.telegramBot ? "Enabled" : "Disabled"}`);
     console.log(`🔌 WebSocket URL: ${CONFIG.POLYGON_WS_URL}`);
 
-    // Set up WebSocket connection handling
-    this.setupWebSocketHandlers();
+    // Set up WebSocket connection handling — must be awaited so the underlying WS is
+    // open before Contract.on() registers filter subscriptions.
+    await this.setupWebSocketHandlers();
 
     // Listen to both exchange contracts
     await this.setupEventListeners();
@@ -97,18 +107,24 @@ class PolymarketListener {
       this.lastHeartbeat = Date.now();
     });
 
+    // Capture local refs so handlers attached to THIS provider don't fire after a reconnect swaps in a new one.
+    const provider = this.wsProvider;
+
     // Fires on provider-level errors
-    this.wsProvider.on("error", (err) => {
+    provider.on("error", (err) => {
+      if (provider !== this.wsProvider) return; // stale provider; ignore
       console.error("⚠️ Provider error:", err);
       this.handleReconnect();
     });
 
     // Handle WebSocket close using the underlying WebSocket
-    const ws = (this.wsProvider as any).websocket;
+    const ws = (provider as any).websocket;
     if (ws && typeof ws.addEventListener === 'function') {
       ws.addEventListener('close', (event: CloseEvent) => {
-        console.warn('WebSocket connection closed', { 
-          code: event.code, 
+        if (provider !== this.wsProvider) return; // closed during a planned reconnect; ignore
+        if (this.reconnecting) return;
+        console.warn('WebSocket connection closed', {
+          code: event.code,
           reason: event.reason,
           wasClean: event.wasClean
         });
@@ -126,43 +142,54 @@ class PolymarketListener {
       clearInterval(this.heartbeatInterval);
     }
 
-    // Check connection health every 30 seconds
+    // Probe block forward-progress every 30s. If the WS subscription has died silently,
+    // getBlockNumber will either error, time out, or return a stale value.
     this.heartbeatInterval = setInterval(async () => {
       try {
-        const now = Date.now();
-        const timeSinceLastHeartbeat = now - this.lastHeartbeat;
+        const wsBlockPromise = this.wsProvider.getBlockNumber();
+        const wsBlock = await Promise.race([
+          wsBlockPromise,
+          new Promise<number>((_, reject) =>
+            setTimeout(() => reject(new Error("ws getBlockNumber timeout")), 10000)
+          ),
+        ]);
 
-        // If no activity for too long, test the connection
-        if (timeSinceLastHeartbeat > this.heartbeatTimeout) {
-          console.warn('No WebSocket activity detected, testing connection...', {
-            timeSinceLastHeartbeat: timeSinceLastHeartbeat / 1000 + 's'
-          });
-
-          // Test connection by getting block number
-          if (this.wsProvider) {
-            try {
-              await this.wsProvider.getBlockNumber();
-              this.lastHeartbeat = Date.now();
-              console.log('WebSocket connection test successful');
-            } catch (error) {
-              console.error('WebSocket connection test failed', error);
-              this.handleReconnect();
-            }
+        if (wsBlock <= this.lastSeenBlock) {
+          // Block hasn't advanced — cross-check via HTTP RPC
+          let httpBlock = 0;
+          try {
+            httpBlock = await this.httpProvider.getBlockNumber();
+          } catch {}
+          if (httpBlock > wsBlock) {
+            console.warn(`⚠️ WS stale: ws=${wsBlock} http=${httpBlock}, forcing reconnect`);
+            this.handleReconnect();
+            return;
           }
-        } else {
-          // Connection is healthy, just update heartbeat
-          this.lastHeartbeat = Date.now();
+        }
+        this.lastSeenBlock = wsBlock;
+        const idleMs = Date.now() - this.lastHeartbeat;
+        if (idleMs > 5 * 60 * 1000) {
+          // No OrdersMatched events for 5 minutes despite blocks advancing — possible
+          // dead event subscription. Force a reconnect.
+          console.warn(`⚠️ No events for ${Math.round(idleMs / 1000)}s, forcing reconnect`);
+          this.handleReconnect();
         }
       } catch (error) {
-        console.error('Heartbeat check error', error);
+        console.error("Heartbeat check failed, reconnecting", error);
         this.handleReconnect();
       }
-    }, 30000); // Check every 30 seconds
+    }, 30000);
   }
 
+  private reconnecting = false;
   private async handleReconnect(): Promise<void> {
+    // Only one reconnect at a time
+    if (this.reconnecting) return;
+    this.reconnecting = true;
+
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      throw new WebSocketConnectionError("Max reconnection attempts reached", this.reconnectAttempts);
+      console.error(`❌ Max reconnection attempts (${this.maxReconnectAttempts}) reached, exiting for pm2 restart`);
+      process.exit(1);
     }
 
     this.reconnectAttempts++;
@@ -178,12 +205,16 @@ class PolymarketListener {
 
     setTimeout(async () => {
       try {
-        await this.wsProvider.destroy();
+        try { await this.wsProvider.destroy(); } catch {}
         this.wsProvider = new ethers.WebSocketProvider(CONFIG.POLYGON_WS_URL);
-        this.setupWebSocketHandlers();
+        this.lastHeartbeat = Date.now();
+        await this.setupWebSocketHandlers();
         await this.setupEventListeners();
+        this.reconnectAttempts = 0;
+        this.reconnecting = false;
       } catch (error) {
         console.error("❌ Reconnection failed:", error);
+        this.reconnecting = false;
         this.handleReconnect();
       }
     }, delay);
@@ -191,66 +222,74 @@ class PolymarketListener {
 
   private async setupEventListeners(): Promise<void> {
     try {
-      // Main exchange contract
-      const exchangeContract = new ethers.Contract(CONFIG.EXCHANGE_CONTRACT, ORDERS_MATCHED_ABI, this.wsProvider);
+      // V2 contracts (post-migration)
+      const v2Exchange = new ethers.Contract(CONFIG.EXCHANGE_CONTRACT, ORDERS_MATCHED_ABI, this.wsProvider);
+      const v2CtfExchange = new ethers.Contract(CONFIG.CTF_EXCHANGE_CONTRACT, ORDERS_MATCHED_ABI, this.wsProvider);
 
-      // CTF exchange contract
-      const ctfExchangeContract = new ethers.Contract(CONFIG.CTF_EXCHANGE_CONTRACT, ORDERS_MATCHED_ABI, this.wsProvider);
+      // V1 contracts still emit during the transition period — listen too.
+      const v1Exchange = new ethers.Contract(V1_EXCHANGE_CONTRACT, V1_ORDERS_MATCHED_ABI, this.wsProvider);
+      const v1CtfExchange = new ethers.Contract(V1_CTF_EXCHANGE_CONTRACT, V1_ORDERS_MATCHED_ABI, this.wsProvider);
 
-      console.log(`📡 Listening to OrdersMatched events on:`);
-      console.log(`   Main Exchange: ${CONFIG.EXCHANGE_CONTRACT}`);
-      console.log(`   CTF Exchange: ${CONFIG.CTF_EXCHANGE_CONTRACT}`);
+      console.log(`📡 Listening to OrdersMatched events:`);
+      console.log(`   V2 Main: ${CONFIG.EXCHANGE_CONTRACT}`);
+      console.log(`   V2 CTF:  ${CONFIG.CTF_EXCHANGE_CONTRACT}`);
+      console.log(`   V1 Main: ${V1_EXCHANGE_CONTRACT}`);
+      console.log(`   V1 CTF:  ${V1_CTF_EXCHANGE_CONTRACT}`);
 
-      // Set up event listeners with proper typing
-      exchangeContract.on(
-        "OrdersMatched",
-        (
-          takerOrderHash: string,
-          takerOrderMaker: string,
-          makerAssetId: bigint,
-          takerAssetId: bigint,
-          makerAmountFilled: bigint,
-          takerAmountFilled: bigint,
-          event: ContractEventPayload
-        ) => {
-          this.lastHeartbeat = Date.now(); // Update heartbeat on event
-          this.handleOrdersMatched(
-            "Main Exchange",
-            takerOrderHash,
-            takerOrderMaker,
-            makerAssetId,
-            takerAssetId,
-            makerAmountFilled,
-            takerAmountFilled,
-            event.log.transactionHash
-          );
-        }
-      );
+      // V2 OrdersMatched: (takerOrderHash, takerOrderMaker, side, tokenId, makerAmountFilled, takerAmountFilled)
+      const onV2 = (label: ExchangeType) => (
+        takerOrderHash: string,
+        takerOrderMaker: string,
+        side: bigint,
+        tokenId: bigint,
+        makerAmountFilled: bigint,
+        takerAmountFilled: bigint,
+        event: ContractEventPayload
+      ) => {
+        this.lastHeartbeat = Date.now();
+        this.handleOrdersMatched(
+          label,
+          takerOrderHash,
+          takerOrderMaker,
+          side,
+          tokenId,
+          makerAmountFilled,
+          takerAmountFilled,
+          event.log.transactionHash
+        );
+      };
 
-      ctfExchangeContract.on(
-        "OrdersMatched",
-        (
-          takerOrderHash: string,
-          takerOrderMaker: string,
-          makerAssetId: bigint,
-          takerAssetId: bigint,
-          makerAmountFilled: bigint,
-          takerAmountFilled: bigint,
-          event: ContractEventPayload
-        ) => {
-          this.lastHeartbeat = Date.now(); // Update heartbeat on event
-          this.handleOrdersMatched(
-            "CTF Exchange", 
-            takerOrderHash, 
-            takerOrderMaker, 
-            makerAssetId, 
-            takerAssetId, 
-            makerAmountFilled, 
-            takerAmountFilled,
-            event.log.transactionHash
-          );
-        }
-      );
+      // V1 OrdersMatched: (takerOrderHash, takerOrderMaker, makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled)
+      // Translate to V2 shape: USDC asset id is 0 in V1.
+      const onV1 = (label: ExchangeType) => (
+        takerOrderHash: string,
+        takerOrderMaker: string,
+        makerAssetId: bigint,
+        takerAssetId: bigint,
+        makerAmountFilled: bigint,
+        takerAmountFilled: bigint,
+        event: ContractEventPayload
+      ) => {
+        this.lastHeartbeat = Date.now();
+        const isBuy = makerAssetId.toString() === "0"; // V1: maker offering USDC ⇒ taker buys tokens
+        const side = isBuy ? 0n : 1n;
+        const tokenId = isBuy ? takerAssetId : makerAssetId;
+        this.handleOrdersMatched(
+          label,
+          takerOrderHash,
+          takerOrderMaker,
+          side,
+          tokenId,
+          makerAmountFilled,
+          takerAmountFilled,
+          event.log.transactionHash
+        );
+      };
+
+      v2Exchange.on("OrdersMatched", onV2("Main Exchange"));
+      v2CtfExchange.on("OrdersMatched", onV2("CTF Exchange"));
+      v1Exchange.on("OrdersMatched", onV1("Main Exchange"));
+      v1CtfExchange.on("OrdersMatched", onV1("CTF Exchange"));
 
       console.log("✅ Event listeners set up successfully!");
     } catch (error) {
@@ -263,8 +302,8 @@ class PolymarketListener {
     exchangeType: ExchangeType,
     takerOrderHash: string,
     takerOrderMaker: string,
-    makerAssetId: bigint,
-    takerAssetId: bigint,
+    side: bigint,
+    tokenId: bigint,
     makerAmountFilled: bigint,
     takerAmountFilled: bigint,
     transactionHash: string
@@ -276,9 +315,15 @@ class PolymarketListener {
         return;
       }
       this.processedTrades.add(tradeId);
+      this.processedTradesOrder.push(tradeId);
+      // FIFO eviction to keep memory bounded
+      if (this.processedTradesOrder.length > this.maxProcessedTrades) {
+        const evict = this.processedTradesOrder.shift();
+        if (evict) this.processedTrades.delete(evict);
+      }
 
       // Analyze the trade
-      const tradeAnalysis = this.analyzeTrade(makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
+      const tradeAnalysis = this.analyzeTrade(side, tokenId, makerAmountFilled, takerAmountFilled);
 
       // Check both Freshies and Pro modules
       const [isFreshie, isPro] = await Promise.all([
@@ -294,44 +339,30 @@ class PolymarketListener {
     }
   }
 
-  private analyzeTrade(makerAssetId: bigint, takerAssetId: bigint, makerAmountFilled: bigint, takerAmountFilled: bigint): TradeAnalysis {
-    const usdcAmount = this.getUSDCAmount(makerAssetId, takerAssetId, makerAmountFilled, takerAmountFilled);
-
-    // Determine which asset is the token (not USDC)
-    const tokenAssetId = makerAssetId.toString() === "0" ? takerAssetId : makerAssetId;
-    const tokenAmount =
-      makerAssetId.toString() === "0"
-        ? parseFloat(ethers.formatUnits(takerAmountFilled, 6)) // Assuming 6 decimals for tokens
-        : parseFloat(ethers.formatUnits(makerAmountFilled, 6));
-
-    // Determine if this is a buy (buying tokens with USDC) or sell (selling tokens for USDC)
-    const isBuy = makerAssetId.toString() === "0"; // If maker is selling USDC, taker is buying tokens
+  // V2: side directly tells us BUY (0) vs SELL (1) from the taker's perspective.
+  // BUY  → taker pays pUSD (= makerAmountFilled), receives tokens (= takerAmountFilled)
+  // SELL → taker pays tokens (= makerAmountFilled), receives pUSD (= takerAmountFilled)
+  // Mirrors V1 logic where makerAssetId==0 (USDC) implied taker BUY.
+  private analyzeTrade(side: bigint, tokenId: bigint, makerAmountFilled: bigint, takerAmountFilled: bigint): TradeAnalysis {
+    const isBuy = Number(side) === 0;
+    const usdcAmount = isBuy
+      ? parseFloat(ethers.formatUnits(makerAmountFilled, USDC_DECIMALS))
+      : parseFloat(ethers.formatUnits(takerAmountFilled, USDC_DECIMALS));
+    const tokenAmount = isBuy
+      ? parseFloat(ethers.formatUnits(takerAmountFilled, 6))
+      : parseFloat(ethers.formatUnits(makerAmountFilled, 6));
 
     return {
       usdcAmount,
       isLargeTrade: usdcAmount >= CONFIG.MIN_TRADE_AMOUNT_USDC,
       traders: {
-        leftMaker: "", // Will be filled by caller
-        rightMaker: "", // Will be filled by caller
+        leftMaker: "",
+        rightMaker: "",
       },
       tokenAmount,
-      assetId: tokenAssetId.toString(),
+      assetId: tokenId.toString(),
       isBuy,
     };
-  }
-
-  private getUSDCAmount(makerAssetId: bigint, takerAssetId: bigint, makerAmountFilled: bigint, takerAmountFilled: bigint): number {
-    // Check if maker is selling USDC (assetId = 0)
-    if (makerAssetId.toString() === "0") {
-      return parseFloat(ethers.formatUnits(makerAmountFilled, USDC_DECIMALS));
-    }
-
-    // Check if taker is buying USDC (assetId = 0)
-    if (takerAssetId.toString() === "0") {
-      return parseFloat(ethers.formatUnits(takerAmountFilled, USDC_DECIMALS));
-    }
-
-    return 0; // No USDC involved
   }
 
 }

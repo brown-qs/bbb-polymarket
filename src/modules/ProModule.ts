@@ -20,11 +20,53 @@ export class ProModule {
   private readonly config: Config;
   private readonly telegramBot: TelegramBot | null;
   private readonly databaseService: DatabaseService;
+  // Cache winrate results per trader to avoid hammering Polymarket /positions on every qualifying trade
+  private readonly winrateCache: Map<string, { result: WinrateResult; expiresAt: number }> = new Map();
+  private readonly winrateCacheTtlMs: number = 60 * 60 * 1000; // 1 hour
+  private readonly winrateCacheMax: number = 5000;
+  // In-flight dedupe so concurrent trades by the same trader share one calculation
+  private readonly winrateInflight: Map<string, Promise<WinrateResult>> = new Map();
 
   constructor(config: Config, telegramBot: TelegramBot | null) {
     this.config = config;
     this.telegramBot = telegramBot;
     this.databaseService = new DatabaseService();
+  }
+
+  private getCachedWinrate(traderAddress: string): WinrateResult | null {
+    const entry = this.winrateCache.get(traderAddress);
+    if (!entry) return null;
+    if (entry.expiresAt < Date.now()) {
+      this.winrateCache.delete(traderAddress);
+      return null;
+    }
+    return entry.result;
+  }
+
+  private setCachedWinrate(traderAddress: string, result: WinrateResult): void {
+    if (this.winrateCache.size >= this.winrateCacheMax) {
+      const firstKey = this.winrateCache.keys().next().value;
+      if (firstKey) this.winrateCache.delete(firstKey);
+    }
+    this.winrateCache.set(traderAddress, { result, expiresAt: Date.now() + this.winrateCacheTtlMs });
+  }
+
+  private async getOrCalculateWinrate(traderAddress: string): Promise<WinrateResult> {
+    const cached = this.getCachedWinrate(traderAddress);
+    if (cached) return cached;
+    const inflight = this.winrateInflight.get(traderAddress);
+    if (inflight) return inflight;
+    const promise = (async () => {
+      try {
+        const result = await this.calculateWinrate(traderAddress);
+        this.setCachedWinrate(traderAddress, result);
+        return result;
+      } finally {
+        this.winrateInflight.delete(traderAddress);
+      }
+    })();
+    this.winrateInflight.set(traderAddress, promise);
+    return promise;
   }
 
   async checkAndNotifyPro(
@@ -37,9 +79,8 @@ export class ProModule {
     try {
       // console.log(`🔍 [Pro] Checking trader: ${traderAddress} (${traderRole})`);
 
-      // Filter out bets below $900 for PM Pulse
+      // Filter out bets below $900 for PM Pulse (silent — these are 99%+ of events)
       if (tradeAnalysis.usdcAmount < 900) {
-        console.log(`🚫 [Pro] Bet too small for PM Pulse: $${tradeAnalysis.usdcAmount} (min $900)`);
         return false;
       }
 
@@ -53,7 +94,7 @@ export class ProModule {
       // If not in topProfits, check winrate criteria
       if (!isTopProfit) {
         if (tradeAnalysis.usdcAmount >= 1500) {
-          const winrateResult = await this.calculateWinrate(traderAddress);
+          const winrateResult = await this.getOrCalculateWinrate(traderAddress);
           winrate = winrateResult.winrate;
           meetsWinrateCriteria = winrate >= 70;
         }
@@ -309,7 +350,6 @@ export class ProModule {
         }
       }
 
-      console.log(`📊 [Pro] ${endpoint}: ${wins} wins, offset: ${offset}`);
     }
 
     return { wins, offset };
@@ -370,7 +410,6 @@ export class ProModule {
         hasMore = false;
       }
 
-      console.log(`📊 [Pro] ${endpoint} losses: ${losses}, offset: ${offset}`);
     }
 
     return { losses };
