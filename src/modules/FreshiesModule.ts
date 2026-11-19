@@ -11,6 +11,7 @@ import {
   ApiError,
 } from "../types";
 import { escapeMarkdownV2 } from "../utils/markdownUtils";
+import { publishFeedOut } from "../feedOut";
 
 export class FreshiesModule {
   private readonly config: Config;
@@ -159,6 +160,7 @@ ${escapeMarkdownV2(data.odds.toString())}% \\| ${escapeMarkdownV2(usdcAmount.toS
         parse_mode: "MarkdownV2",
         disable_web_page_preview: true,
       });
+      publishFeedOut("pm-freshies", this.config.TELEGRAM_FRESHIE_CHAT_ID, message, data);
 
       console.log(`📱 [Freshies] Telegram ${action} notification sent successfully!`);
     } catch (error) {

@@ -15,6 +15,7 @@ import {
 } from "../types";
 import { DatabaseService, TradeData, TopProfitTraderData, AlertType } from "../services/DatabaseService";
 import { escapeMarkdownV2 } from "../utils/markdownUtils";
+import { publishFeedOut } from "../feedOut";
 
 export class ProModule {
   private readonly config: Config;
@@ -509,6 +510,7 @@ ${escapeMarkdownV2(data.odds.toString())}% \\| ${usdcAmountText} \\| ${pnlWinrat
         parse_mode: "MarkdownV2",
         disable_web_page_preview: true,
       });
+      publishFeedOut("pm-pulse", this.config.TELEGRAM_PRO_CHAT_ID, message, data);
 
       console.log(`📱 [Pro] Telegram ${action} notification sent successfully!`);
     } catch (error) {
